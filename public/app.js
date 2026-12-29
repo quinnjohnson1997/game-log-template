@@ -120,10 +120,10 @@ const bars = (pairs, of) => { const top = Math.max(1, ...pairs.map(p => p[1])); 
 const num = (dt, dd, note) => `<div><dt>${dt}</dt><dd>${dd}</dd>${note ? `<dd class="note">${note}</dd>` : ''}</div>`;
 const finishedLength = list => list.filter(e => e.status === 'finished' && e.hours);
 
-/* Home: one year. Opens on this year once it has 5 games, until then on the last year that does. */
+/* Home: one year. Opens on this year from its first game, until then on the last year that has any. */
 function homeYear() {
   const now = today().slice(0, 4), years = [...new Set([now, ...yearsLogged()])].sort();
-  const pick = years.includes(state.year) ? state.year : inYear(now).length >= 5 ? now : [...years].reverse().find(y => inYear(y).length >= 5) ?? now;
+  const pick = years.includes(state.year) ? state.year : [...years].reverse().find(y => y <= now && inYear(y).length) ?? now;
   return { y: pick, i: years.indexOf(pick), years };
 }
 function homeScreen() {
