@@ -70,6 +70,13 @@ async function capsule(id) {
   if (!a?.asset_url_format || !CAPSULE.test(`/${a.main_capsule?.split('/').pop()}`)) return null;
   return https(`https://shared.akamai.steamstatic.com/store_item_assets/${a.asset_url_format.replace('${FILENAME}', () => a.main_capsule)}`);
 }
+/** Regular Canadian prices in cents, by Steam id. 0 is free to play; games Steam isn't selling are left out. */
+export async function listPrices(ids) {
+  const ask = { ids: ids.map(appid => ({ appid: Number(appid) })), context: { language: 'english', country_code: 'CA' }, data_request: {} };
+  const items = (await getJson(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?${new URLSearchParams({ input_json: JSON.stringify(ask) })}`)).response?.store_items ?? [];
+  const price = ({ is_free, best_purchase_option: o }) => (is_free ? 0 : Number(o?.original_price_in_cents ?? o?.final_price_in_cents ?? NaN)); // the original price is only there during a sale
+  return new Map(items.map(i => [i.appid, price(i)]).filter(([, c]) => Number.isFinite(c)));
+}
 /** The same game on Steam. Where Steam sells the original beside a remake it adds the year to the name: "Dead Space (2008)". */
 async function onSteam(name, released) {
   const found = rank(name, await steamSearch(name)).filter(g => g.score >= CONFIDENT);

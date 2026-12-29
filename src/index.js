@@ -1,4 +1,5 @@
 import { beatStatus, fillTimes } from './beat.js';
+import { fillPrices, prices } from './prices.js';
 import { login, logoutCookie, signedIn } from './auth.js';
 import { extraById } from './extras.js';
 import { ensureSetup } from './setup.js';
@@ -111,6 +112,7 @@ async function upgradeArt(env, entry) {
 async function fillInBackground(env, hourly) {
   if (!env.APP_PASSWORD) return;
   await ensureSetup(env);
+  await fillPrices(env).catch(e => console.error('prices failed', e?.message)); // one request a week for the whole backlog
   const batch = hasIgdb(env) ? 4 : 6; // keeps well inside the free plan's 50 requests a run
   let { results } = await env.DB.prepare("SELECT * FROM entries WHERE match_state = 'pending' ORDER BY checked_at, id LIMIT ?").bind(batch).all();
   if (!results.length && hourly) {
@@ -176,7 +178,7 @@ async function api(req, env) {
 
   if (path === '/api/entries' && method === 'GET') {
     const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
-    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), backup: await backupStatus(env) });
+    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), prices: await prices(env), backup: await backupStatus(env) });
   }
   if (path === '/api/backup' && method === 'POST') {
     if (!hasBackup(env)) throw new Bad('Backups aren’t set up yet.');

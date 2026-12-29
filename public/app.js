@@ -76,7 +76,11 @@ function cover(e, busy) {
 document.addEventListener('error', ev => { if (ev.target.tagName === 'IMG') ev.target.remove(); }, true); // broken art falls back to the drawn cover
 const scoreBox = r => `<span class="score ${r == null ? 'none' : ''}" ${r == null ? 'title="Not rated"' : ''}>${r ?? '–'}</span>`;
 const tile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${scoreBox(e.rating)}<span><span class="name">${esc(e.title)}</span><span class="soft">${label(e)}${monthOf(e) ? `, ${MONTHS[monthOf(e) - 1]}` : ''}</span></span></span></button>`;
-const backTile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${e.metacritic ? `<span class="mc" title="Metacritic">${e.metacritic}</span>` : scoreBox(null)}<span><span class="name">${esc(e.title)}</span><span class="soft">${e.hltb ? `${e.hltb} h to beat` : 'No time yet'}</span></span></span></button>`;
+/** Dollars per hour to beat: what you paid, or Steam's regular price when that isn't filled in. Null when either half is missing. */
+const costOf = e => e.price ?? state.prices?.[e.id] ?? null;
+const perHour = e => (e.hltb && costOf(e) != null ? costOf(e) / e.hltb : null);
+const rate = e => (perHour(e) == null ? '' : perHour(e) === 0 ? 'Free' : `$${perHour(e).toFixed(2)} an hour`);
+const backTile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${e.metacritic ? `<span class="mc" title="Metacritic">${e.metacritic}</span>` : scoreBox(null)}<span><span class="name">${esc(e.title)}</span><span class="soft">${e.hltb ? `${e.hltb} h to beat` : 'No time yet'}${rate(e) ? `<br>${rate(e)}` : ''}</span></span></span></button>`;
 
 /* ---------- Backlog or library, never both ----------
    Logging a backlog game moves it. Playing it again later is another run in the library. */
@@ -102,7 +106,7 @@ const libraryList = () => logged().filter(e => hits(e) && (!state.status || e.st
 const filterLabel = () => { const n = [state.libYear, state.platform, state.genre].filter(Boolean).length; return n ? `Filter (${n})` : 'Filter'; };
 function results() {
   if (state.tab === 'backlog') {
-    const by = { mc: (a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0), title: () => 0, beat: (a, b) => (a.hltb ?? 1e9) - (b.hltb ?? 1e9), new: (a, b) => b.id - a.id }[state.sort];
+    const by = { mc: (a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0), title: () => 0, beat: (a, b) => (a.hltb ?? 1e9) - (b.hltb ?? 1e9), value: (a, b) => (perHour(a) ?? 1e9) - (perHour(b) ?? 1e9), new: (a, b) => b.id - a.id }[state.sort];
     const list = state.entries.filter(e => e.status === 'backlog' && hits(e) && (!state.owned || e.owned)).sort((a, b) => by(a, b) || a.title.localeCompare(b.title));
     return list.length ? `<div class="grid" style="margin-top:14px">${list.map(backTile).join('')}</div>` : `<p class="wait">Nothing here. Add a game and set it to Backlog.</p>`;
   }
@@ -160,7 +164,7 @@ function libraryScreen() {
 function backlogScreen() {
   return `<div class="top"><h1>Backlog</h1><button id="owned" aria-pressed="${state.owned}">Owned only</button></div>
   <input id="q" type="search" placeholder="Search ${state.entries.filter(e => e.status === 'backlog').length} games" aria-label="Search the backlog" value="${esc(state.q)}">
-  <div class="row">${[['mc', 'Top rated'], ['new', 'Newest'], ['beat', 'Shortest'], ['title', 'A to Z']].map(([v, l]) => `<button data-sort="${v}" aria-pressed="${v === state.sort}">${l}</button>`).join('')}</div>
+  <div class="row">${[['mc', 'Top rated'], ['new', 'Newest'], ['beat', 'Shortest'], ['value', 'Cost per hour'], ['title', 'A to Z']].map(([v, l]) => `<button data-sort="${v}" aria-pressed="${v === state.sort}">${l}</button>`).join('')}</div>
   ${(both => (both.length ? `<section class="panel tidy"><h3>${both.length} ${both.length === 1 ? 'game is' : 'games are'} already in your library</h3><ul>${both.map(e => `<li>${esc(e.title)} <span class="soft">${history(playedBefore(e)[0])}</span></li>`).join('')}</ul><button class="primary" data-act="tidy">Remove ${both.length === 1 ? 'it' : `all ${both.length}`} from backlog</button><p class="soft small">Your library entries stay. This can’t be undone.</p></section>` : ''))(inBoth())}<div id="results">${results()}</div>${credit()}`;
 }
 function backupPanel() {
@@ -309,7 +313,7 @@ function detail(id, busy, message = '') {
   <h2>${esc(e.title)}</h2>${message ? `<p class="err">${esc(message)}</p>` : ''}
   <div class="big">${e.status === 'backlog' && e.rating == null ? '' : `<span>${scoreBox(e.rating)}You</span>`}<span><span class="mc">${e.metacritic ?? (busy ? '…' : '–')}</span><a href="${mcLink}" target="_blank" rel="noopener">Metacritic</a></span></div>
   ${e.genres.length ? `<div class="tags">${e.genres.map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
-  <dl class="facts">${fact('Started', nice(e.started, e.precision) || e.start_year)}${fact('Finished', nice(e.finished, e.precision))}${fact('Hours', e.hours && Math.round(e.hours * 10) / 10)}${fact('Paid', e.price != null && `$${e.price.toFixed(2)}`)}${fact('Released', nice(e.released))}${fact('Time to beat', e.hltb && `${e.hltb} h`)}${fact('Played via', e.gamepass && 'Game Pass')}${fact('Extras', [e.completed && '100%', e.replay && 'Replay'].filter(Boolean).join(', '))}</dl>
+  <dl class="facts">${fact('Started', nice(e.started, e.precision) || e.start_year)}${fact('Finished', nice(e.finished, e.precision))}${fact('Hours', e.hours && Math.round(e.hours * 10) / 10)}${fact('Paid', e.price != null && `$${e.price.toFixed(2)}`)}${fact('Released', nice(e.released))}${fact('Time to beat', e.hltb && `${e.hltb} h`)}${e.status === 'backlog' ? `${fact('Steam price', state.prices?.[e.id] != null && (state.prices[e.id] ? `$${state.prices[e.id].toFixed(2)}` : 'Free'))}${fact('Cost per hour', rate(e).replace(' an hour', ''))}` : ''}${fact('Played via', e.gamepass && 'Game Pass')}${fact('Extras', [e.completed && '100%', e.replay && 'Replay'].filter(Boolean).join(', '))}</dl>
   ${e.status === 'backlog' && !e.hltb ? `<p class="soft">No time to beat yet. <a href="https://howlongtobeat.com/?q=${encodeURIComponent(e.lookup || e.title)}" target="_blank" rel="noopener">Check HowLongToBeat</a>, then add it under Edit.</p>` : ''}
   ${e.notes ? `<p class="notes">${esc(e.notes)}</p>` : ''}
   ${(past => (past.length ? `<div class="links"><b>${e.status === 'backlog' ? 'Played before' : 'Other times you played it'}</b>${past.map(p => `<button class="plain" data-open="${p.id}">${history(p)}${p.rating == null ? '' : `, rated ${p.rating}`}</button>`).join('')}</div>` : ''))(playedBefore(e))}
@@ -775,7 +779,7 @@ async function drawCard(f) {
 }
 
 async function start() {
-  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; draw(); fillAll(); setTimeout(warmUp, 400); }
+  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.prices = r.prices ?? {}; draw(); fillAll(); setTimeout(warmUp, 400); }
   catch (e) { if (!$('#login')) $('#view').innerHTML = `<p class="wait">${esc(e.message)}</p>`; }
 }
 start();

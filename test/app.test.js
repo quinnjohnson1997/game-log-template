@@ -179,3 +179,10 @@ test('missing times to beat are filled in the background once each, and yours ar
   assert.deepEqual([of(hades), of(mine), of(none)], [22, 5, null]); assert.deepEqual([beat.left, beat.error], [0, null]);
   net.calls.length = 0; await tick(env, '2026-12-29T05:04:00Z'); assert.equal(net.calls.length, 0);
 });
+test('backlog games get Steam’s regular price, never the sale price, and what you paid is not touched', async () => {
+  const c = await client(), { env } = c; await c.signIn(); const ids = [];
+  for (const [title, app] of [['On sale', 1145350], ['Not on sale', 1693980], ['Free', 570], ['Not sold', 999]]) { const { id } = (await c.call('entries', 'POST', { title, status: 'backlog' })).data; ids.push(id); await env.DB.prepare('UPDATE entries SET steam_id = ? WHERE id = ?').bind(app, id).run(); }
+  await env.DB.prepare(`UPDATE entries SET status = 'played' WHERE status = 'backlog' AND id NOT IN (${ids.join()})`).run();
+  await tick(env, '2026-12-29T05:02:00Z'); const { prices, entries } = (await c.call('entries')).data; assert.deepEqual(prices, { [ids[0]]: 38.99, [ids[1]]: 79.99, [ids[2]]: 0 }); assert.ok(ids.every(id => entries.find(e => e.id === id).price == null));
+  const asks = () => net.calls.filter(u => u.includes('GetItems') && !decodeURIComponent(u).includes('include_assets')).length; net.calls.length = 0; await tick(env, '2026-12-29T05:03:00Z'); assert.equal(asks(), 0); // weekly
+});
