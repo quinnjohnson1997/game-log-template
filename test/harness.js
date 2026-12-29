@@ -54,7 +54,7 @@ globalThis.fetch = async (input, init) => {
     if (init.headers.authorization !== 'Bearer tok') return new Response('', { status: 401 });
     if (net.igdbDown) return new Response('', { status: 500 });
     if (net.igdbBad && init.body.includes(net.igdbBad)) return new Response('', { status: 400 });
-    if (/first_release_date >/.test(init.body)) return net.soon ? Response.json(net.soon) : new Response('', { status: 400 });
+    if (/first_release_date >/.test(init.body)) return net.soon ? Response.json(net.soon.filter(g => { const [from, to] = [...init.body.matchAll(/first_release_date [<>] (\d+)/g)].map(m => Number(m[1])); return g.first_release_date > from && g.first_release_date < to; })) : new Response('', { status: 400 });
     if (u.pathname.endsWith('/games')) return Response.json([{ id: 7, name: 'Hades', first_release_date: 1600300800 }, { id: 8, name: 'Hades II', first_release_date: 1758758400 }, { id: 9, name: 'Astro Bot', first_release_date: 1725580800, cover: { id: 1, image_id: 'co8abc' } }]);
     return Response.json(/game_id = 8;/.test(init.body) ? [{ id: 1, hastily: 79200, normally: 126000 }] : []);
   }

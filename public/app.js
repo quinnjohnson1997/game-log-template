@@ -223,40 +223,42 @@ function showPick() {
     ${next.length ? `<div><h3>Also a good fit</h3><div class="grid two-up">${next.map(x => backTile(x.e)).join('')}</div></div>` : ''}<button class="plain" data-act="quiz">Start over</button></div>`);
 }
 /* ---------- Release radar ----------
-   Games on their way in the next year. Adding one puts it in the backlog, not owned, with its date. */
+   Games on their way in the next year, or out in the last three months. Adding one puts it in the backlog, not owned, with its date. */
 const shortDate = iso => `${MONTHS[+iso.slice(5, 7) - 1]} ${+iso.slice(8)}${iso.slice(0, 4) === today().slice(0, 4) ? '' : `, ${iso.slice(0, 4)}`}`;
 const daysTo = iso => Math.round((Date.parse(iso) - Date.parse(today())) / 864e5);
 const countdown = n => (n <= 0 ? 'Out today' : n === 1 ? 'Tomorrow' : n < 14 ? `In ${n} days` : n < 60 ? `In ${Math.round(n / 7)} weeks` : `In ${Math.round(n / 30.4)} months`);
+const ago = n => (n <= 0 ? 'Out today' : n === 1 ? 'Yesterday' : n < 14 ? `${n} days ago` : `${Math.round(n / 7)} weeks ago`);
+const recent = () => state.soon === 'recent', radarNow = () => state.radar?.[state.soon];
 const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const asGame = g => ({ title: g.name, released: g.date });
 function soonRow(g) {
   const back = inBacklog(asGame(g)), past = back ? null : playedBefore(asGame(g))[0], [bg, , on] = inks(asGame(g));
-  return `<article class="soon"><span class="poster" style="--cover:${bg};--on:${on}"><b>${esc(g.name)}</b>${pic(g.cover ?? g.wide, true)}</span><span class="about"><b>${esc(g.name)}</b><span>${g.exact ? `${shortDate(g.date)}<span class="soft"> ${countdown(daysTo(g.date))}</span>` : esc(g.when)}</span><span class="soft small">${esc([g.platforms.join(', '), g.genres.slice(0, 2).join(', ')].filter(Boolean).join('. '))}</span></span>${back ? `<button data-open="${back.id}" class="have">In backlog</button>` : past ? `<button data-open="${past.id}" class="have">Played</button>` : `<button class="primary" data-radar="${esc(g.key)}" aria-label="Add ${esc(g.name)} to backlog">Add</button>`}</article>`;
+  return `<article class="soon"><span class="poster" style="--cover:${bg};--on:${on}"><b>${esc(g.name)}</b>${pic(g.cover ?? g.wide, true)}</span><span class="about"><b>${esc(g.name)}</b><span>${g.exact ? `${shortDate(g.date)}<span class="soft"> ${recent() ? ago(-daysTo(g.date)) : countdown(daysTo(g.date))}</span>` : esc(g.when)}</span><span class="soft small">${esc([g.platforms.join(', '), g.genres.slice(0, 2).join(', ')].filter(Boolean).join('. '))}</span>${recent() && g.critics ? `<span class="small">Critics ${g.critics}</span>` : ''}</span>${back ? `<button data-open="${back.id}" class="have">In backlog</button>` : past ? `<button data-open="${past.id}" class="have">Played</button>` : `<button class="primary" data-radar="${esc(g.key)}" aria-label="Add ${esc(g.name)} to backlog">Add</button>`}</article>`;
 }
 function radarList() {
-  const r = state.radar; if (!r) return '<p class="wait">Looking at what’s coming…</p>';
-  if (r.error) return `<p class="wait">${esc(r.error)}</p>`; if (r.off) return '<p class="wait">Add a RAWG key in Cloudflare to see what’s coming.</p>';
-  const on = localGet('radar-on') ?? '', list = r.games.filter(g => g.date >= today() && (!on || g.platforms.includes(on)) && hits({ title: g.name })); if (!list.length) return '<p class="wait">Nothing here right now. Try another console.</p>';
-  if (state.awaited) return `<div class="soons">${[...list].sort((a, b) => b.awaited - a.awaited).slice(0, 50).map(soonRow).join('')}</div>`;
-  const groups = new Map(); for (const g of [...list].sort((a, b) => a.date.localeCompare(b.date) || b.awaited - a.awaited)) { const k = g.exact ? `${LONG[+g.date.slice(5, 7) - 1]} ${g.date.slice(0, 4)}` : 'No exact date yet'; groups.set(k, [...(groups.get(k) ?? []), g]); }
+  const r = radarNow(), past = recent(); if (!r) return `<p class="wait">${past ? 'Looking at what came out…' : 'Looking at what’s coming…'}</p>`;
+  if (r.error) return `<p class="wait">${esc(r.error)}</p>`; if (r.off) return '<p class="wait">Add a RAWG key in Cloudflare to see releases here.</p>';
+  const on = localGet('radar-on') ?? '', list = r.games.filter(g => (past ? g.date <= today() : g.date >= today()) && (!on || g.platforms.includes(on)) && hits({ title: g.name })); if (!list.length) return '<p class="wait">Nothing here right now. Try another console.</p>';
+  const by = past ? state.recentBy : state.awaited ? 'awaited' : ''; if (by) return `<div class="soons">${[...list].sort((a, b) => (b[by] ?? 0) - (a[by] ?? 0) || b.awaited - a.awaited).slice(0, 50).map(soonRow).join('')}</div>`;
+  const groups = new Map(); for (const g of [...list].sort((a, b) => (past ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) || b.awaited - a.awaited)) { const k = g.exact || past ? `${LONG[+g.date.slice(5, 7) - 1]} ${g.date.slice(0, 4)}` : 'No exact date yet'; groups.set(k, [...(groups.get(k) ?? []), g]); }
   const late = groups.get('No exact date yet'); if (late) { groups.delete('No exact date yet'); groups.set('No exact date yet', late); }
   return [...groups].map(([k, l]) => `<section><div class="year"><h2>${k}</h2><span class="soft">${plural(l.length, 'game')}</span></div><div class="soons">${l.map(soonRow).join('')}</div></section>`).join('');
 }
 const redrawRadar = () => { const el = $('#radar'); if (el) el.innerHTML = radarList(); };
-async function loadRadar() { if (state.radar && !state.radar.error) return; try { state.radar = await live.call('radar'); } catch (e) { state.radar = { error: e.message }; } redrawRadar(); }
+async function loadRadar() { const tab = state.soon, all = state.radar ??= {}; if (all[tab] && !all[tab].error) return; try { all[tab] = await live.call(tab === 'recent' ? 'radar?recent=1' : 'radar'); } catch (e) { all[tab] = { error: e.message }; } redrawRadar(); }
 async function addFromRadar(button) {
-  const g = state.radar.games.find(x => x.key === button.dataset.radar), mine = localGet('radar-on') || localGet('platform'); button.disabled = true; button.textContent = 'Adding…';
+  const g = radarNow().games.find(x => x.key === button.dataset.radar), mine = localGet('radar-on') || localGet('platform'); button.disabled = true; button.textContent = 'Adding…';
   try {
     const e = put(await live.call('radar', 'POST', { key: g.key, platform: mine })); redrawRadar(); toast(`${g.name} is in your backlog`);
     api.match(e.id).then(r => { put(r.entry); priceNow(r.entry); }).catch(() => {}); // better art and Steam's price, when there are any
   } catch (e) { button.disabled = false; button.textContent = 'Add'; toast(e.message); }
 }
-const backlogTabs = () => `<div class="seg" role="group" aria-label="Show">${[['', 'My backlog'], ['1', 'Release radar']].map(([v, l]) => `<button data-soon="${v}" aria-pressed="${!!v === !!state.soon}">${l}</button>`).join('')}</div>`;
+const backlogTabs = () => `<div class="tabs" role="group" aria-label="Show">${[['', 'My backlog'], ['soon', 'Release radar'], ['recent', 'Recent']].map(([v, l]) => `<button data-soon="${v}" aria-pressed="${v === (state.soon ?? '')}">${l}</button>`).join('')}</div>`;
 function radarScreen() {
   loadRadar(); const on = localGet('radar-on') ?? '';
   return `<div class="top"><h1>Backlog</h1></div>${backlogTabs()}
   <div class="row">${[['', 'All'], ...PLATFORMS.map(p => [p, p])].map(([v, l]) => `<button data-console="${v}" aria-pressed="${v === on}">${l}</button>`).join('')}</div>
-  <div class="row tight"><button data-awaited="" aria-pressed="${!state.awaited}">By date</button><button data-awaited="1" aria-pressed="${!!state.awaited}">Most awaited</button></div>
+  <div class="row tight">${(recent() ? [['', 'Newest'], ['awaited', 'Most popular'], ['critics', 'Top rated']] : [['', 'By date'], ['1', 'Most awaited']]).map(([v, l]) => `<button data-awaited="${v}" aria-pressed="${v === ((recent() ? state.recentBy : state.awaited) ?? '')}">${l}</button>`).join('')}</div>
   <div id="radar">${radarList()}</div>${credit()}`;
 }
 function backlogScreen() {
@@ -686,9 +688,9 @@ document.addEventListener('click', async ev => {
     if ($('#matcher')) { const g = picked; await lookUp(id, g); } else { drawFound(''); drawLink(); suggestPrice(); }
   }
   else if (d.act === 'update') updateNow(t);
-  else if ('soon' in d) { state.soon = !!d.soon; state.q = ''; draw(); scrollTo(0, 0); }
+  else if ('soon' in d) { state.soon = d.soon; state.q = ''; draw(); scrollTo(0, 0); }
   else if ('console' in d) { localSet('radar-on', d.console); for (const b of $$('[data-console]')) b.setAttribute('aria-pressed', b === t); redrawRadar(); }
-  else if ('awaited' in d) { state.awaited = !!d.awaited; for (const b of $$('[data-awaited]')) b.setAttribute('aria-pressed', b === t); redrawRadar(); }
+  else if ('awaited' in d) { state[recent() ? 'recentBy' : 'awaited'] = d.awaited; for (const b of $$('[data-awaited]')) b.setAttribute('aria-pressed', b === t); redrawRadar(); }
   else if (d.radar) addFromRadar(t);
   else if (d.act === 'quiz') { quiz = { step: 0, at: 0, a: {} }; askNext(); }
   else if (d.answer) { quiz.a[questions()[quiz.step][0]] = d.answer; quiz.step++; askNext(); }

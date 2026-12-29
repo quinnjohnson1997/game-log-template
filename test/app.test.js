@@ -264,3 +264,11 @@ test('a remake on its way doesn’t pick up the original’s details', async () 
   const added = (await c.call('radar', 'POST', { key: 'i9' })).data, { entry } = (await c.call(`entries/${added.id}/match`, 'POST', {})).data; net.soon = null;
   assert.deepEqual([entry.metacritic, entry.rawg_id, entry.hltb, entry.released, entry.match_state, entry.art_url], [null, null, null, soon.toISOString().slice(0, 10), 'matched', added.art_url]);
 });
+test('recent releases: the last three months, kept apart from what’s coming, and games can be added', async () => {
+  const day = n => Math.floor(Date.now() / 1000) + n * 86400, on = [{ name: 'PlayStation 5' }];
+  net.soon = [{ id: 21, name: 'Just Out', first_release_date: day(-10), hypes: 40, aggregated_rating: 84.6, aggregated_rating_count: 9, platforms: on }, { id: 22, name: 'One Review', first_release_date: day(-80), hypes: 9, aggregated_rating: 100, aggregated_rating_count: 1, platforms: on }, { id: 23, name: 'Old', first_release_date: day(-120), hypes: 99, platforms: on }, { id: 24, name: 'Coming', first_release_date: day(30), hypes: 9, platforms: on }];
+  const c = await client({ TWITCH_CLIENT_ID: 'id', TWITCH_CLIENT_SECRET: 's' }); await c.signIn();
+  assert.deepEqual((await c.call('radar?recent=1')).data.games.map(g => [g.name, g.critics]), [['Just Out', 85], ['One Review', null]]);
+  assert.deepEqual((await c.call('radar')).data.games.map(g => g.name), ['Coming']); net.soon = null;
+  const e = (await c.call('radar', 'POST', { key: 'i21' })).data; assert.deepEqual([e.title, e.status, e.platform, e.metacritic], ['Just Out', 'backlog', 'PlayStation', null]);
+});

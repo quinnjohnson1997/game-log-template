@@ -189,7 +189,7 @@ async function api(req, env) {
   }
   if (path === '/api/version' && method === 'GET') return json({ version });
   if (path === '/api/update' && method === 'POST') { const wrong = await startUpdate(env); if (wrong) throw new Bad(wrong, 502); return json({ ok: true }); }
-  if (path === '/api/radar' && method === 'GET') return json(await radar(env));
+  if (path === '/api/radar' && method === 'GET') return json(await radar(env, url.searchParams.has('recent')));
   if (path === '/api/radar' && method === 'POST') {
     const { key, platform } = await body(), f = typeof key === 'string' ? await fromRadar(env, key, platform) : null; if (!f) throw new Bad('That game isn’t on the radar any more. Reload and try again.', 404);
     const keys = Object.keys(f), r = await env.DB.prepare(`INSERT INTO entries (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).bind(...keys.map(k => f[k])).run();

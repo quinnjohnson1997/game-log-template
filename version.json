@@ -1,10 +1,10 @@
 {
-  "version": 8,
+  "version": 9,
   "news": [
+    "Recent: games out in the last three months, next to Release radar in Backlog",
     "Release radar: see what's coming in the next year and add it to your backlog (open it from Backlog)",
     "Backlog games you don't own yet keep their price, so cost per hour works",
     "Missing times to beat are tried again each month",
-    "Pick my next game: a few questions, one pick from your backlog",
-    "Missing Metacritic scores fill in, mostly for games since 2022"
+    "Pick my next game: a few questions, one pick from your backlog"
   ]
 }

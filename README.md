@@ -131,7 +131,7 @@ This replaces everything in the log. Without backups set up, Stats still has a C
 ## Good to know
 
 - A game belongs to the year it was **started**, even if you finish it later.
-- Release radar (in Backlog) lists games due in the next twelve months, refreshed daily. It uses IGDB when connected, otherwise RAWG.
+- Release radar (in Backlog) lists games due in the next twelve months, and Recent lists the last three. Both refresh daily. It uses IGDB when connected, otherwise RAWG.
 - A game is in your backlog or your library, never both. Logging a backlog game moves it over.
 - **Art** comes from Steam's banner when Steam sells the game, otherwise from RAWG with the title printed on top.
   A link you paste yourself is never replaced.
