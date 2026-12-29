@@ -272,3 +272,10 @@ test('recent releases: the last three months, kept apart from what’s coming, a
   assert.deepEqual((await c.call('radar')).data.games.map(g => g.name), ['Coming']); net.soon = null;
   const e = (await c.call('radar', 'POST', { key: 'i21' })).data; assert.deepEqual([e.title, e.status, e.platform, e.metacritic], ['Just Out', 'backlog', 'PlayStation', null]);
 });
+test('every look in the 3D cave has its materials, views and props', async () => {
+  const { readFileSync, existsSync } = await import('node:fs'), code = readFileSync(new URL('../public/rooms.js', import.meta.url), 'utf8'), has = f => assert.ok(existsSync(new URL(`../public/rooms/${f}`, import.meta.url)), f);
+  const maps = Object.fromEntries([.../const SCAN = \{(.*?)\};/s.exec(code)[1].matchAll(/(\w+): \[[\d.]+, '(\w*)'\]/g)].map(m => [m[1], m[2]])), needs = [...code.matchAll(/needs: \[(.*?)\]/g)].map(m => [...m[1].matchAll(/'([\w-]+)'/g)].map(x => x[1])); assert.equal(needs.length, 4);
+  for (const n of new Set(needs.flat())) { has(`${n}.webp`); for (const k of maps[n] ?? '') has(`${n}-${k}.webp`); }
+  for (const m of code.matchAll(/\bprop\('([\w-]+)'/g)) has(`${m[1]}.glb`);
+  for (const [, id, body] of code.matchAll(/^  (\w+): \{\n    name: (.*?)^  \},$/gms)) for (const m of body.matchAll(/scan\('(\w+)'/g)) assert.ok(new RegExp(`needs: \\[[^\\]]*'${m[1]}'`).test(`name: ${body}`), `${id} uses ${m[1]}`);
+});

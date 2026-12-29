@@ -181,3 +181,7 @@ Console names, designs and logos belong to Sony, Microsoft, Nintendo and Valve. 
 
 `public/` is the app, `src/` is the server, `migrations/schema.sql` is the database layout. `npm test` runs the checks.
 To try it on a computer, put `APP_PASSWORD="anything"` in a file called `.dev.vars` and run `npm install`, then `npm run dev`.
+
+## Game cave rooms
+
+The looks live in `public/rooms.js`, with their files in `public/rooms`. Materials and models are from [Poly Haven](https://polyhaven.com) (CC0), made smaller for the web. The window views and cloud ceiling were made for this app, with Poly Haven skies.

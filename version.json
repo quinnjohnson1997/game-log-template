@@ -1,10 +1,10 @@
 {
-  "version": 10,
+  "version": 11,
   "news": [
+    "Four new rooms for the game cave: Lodge, Plant den, Skyline and Starlight, with real materials, window views and props (Customize > Room)",
     "The reel now covers everything, from the backlog to the game cave (bottom of Stats)",
     "Recent: games out in the last three months, next to Release radar in Backlog",
     "Release radar: see what's coming in the next year and add it to your backlog (open it from Backlog)",
-    "Backlog games you don't own yet keep their price, so cost per hour works",
-    "Missing times to beat are tried again each month"
+    "Backlog games you don't own yet keep their price, so cost per hour works"
   ]
 }

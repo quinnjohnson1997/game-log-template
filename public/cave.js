@@ -1,5 +1,6 @@
 // The game cave: a small 3D room with every logged game on its shelves. Drawn with three.js (vendor/three.js, MIT).
 import * as T from './vendor/three.js';
+import { D2, FRONT, HIGH, LOOKS, RENAMED, W2, WOODS, beanbag, box, fetchScans, glow, inkMetal, lay, mat, plane, scan, shared, shelfLight, tube, under } from './rooms.js';
 
 const $ = s => document.querySelector(s), esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t);
@@ -75,45 +76,36 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = T.
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new T.Scene(); scene.background = new T.Color('#0d101a');
 const camera = new T.PerspectiveCamera(70, 1, 0.05, 30); camera.rotation.order = 'YXZ';
-const W2 = 3.7, D2 = 3.2, HIGH = 2.95; // half the room's width and depth, and its height
 let awakeUntil = 0; const wake = (ms = 500) => { awakeUntil = Math.max(awakeUntil, performance.now() + ms); };
 const shade = () => { renderer.shadowMap.needsUpdate = true; wake(); };
-const mat = (color, roughness = 0.75, more = {}) => new T.MeshStandardMaterial({ color, roughness, ...more });
-const glow = (color, strength = 1.6) => new T.MeshStandardMaterial({ color: '#000', emissive: color, emissiveIntensity: strength });
-const box = (w, h, d, m, x = 0, y = 0, z = 0, r = 0) => { const b = new T.Mesh(r ? new T.RoundedBoxGeometry(w, h, d, 3, r) : new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; return b; };
-const tube = (r1, r2, h, m, x = 0, y = 0, z = 0, n = 28) => { const c = new T.Mesh(new T.CylinderGeometry(r1, r2, h, n), m); c.position.set(x, y, z); c.castShadow = c.receiveShadow = true; return c; };
-const plane = (w, h, m, x = 0, y = 0, z = 0) => { const p = new T.Mesh(new T.PlaneGeometry(w, h), m); p.position.set(x, y, z); return p; };
 const clear = g => { for (const o of [...g.children]) { g.remove(o); o.traverse(m => { m.geometry?.dispose(); for (const x of [m.material].flat()) if (x) { if (!x.userData.shared) { x.map?.dispose(); x.dispose(); } } }); } };
-const shared = m => { m.userData.shared = true; return m; };
 
-const THEMES = { night: ['Midnight', '#2a3560', '#5b8cff', '#24407f', '#7a5236'], den: ['Forest', '#25483a', '#ffd21f', '#1d5a43', '#7a4f31'], arcade: ['Arcade', '#472a5e', '#ff5ec4', '#5a2a80', '#57405f'], loft: ['Loft', '#a4937f', '#ff8a3c', '#9a4a2c', '#8a6646'] };
-/* The bookcases, console shelves and TV stand. Stained ones keep the wood grain; painted ones don't. */
-const WOODS = { walnut: ['Walnut', '#fff', '#3a2a20', true], oak: ['Oak', '#ffd9a3', '#6b4d30', true, 1.9], black: ['Black', '#15161a', '#0b0c0f'], white: ['White', '#e4e3de', '#b9b8b2'], navy: ['Navy', '#1d2c57', '#121b36'], green: ['Green', '#2c4a3a', '#1a2d23'] };
-const walls = shared(mat('#2a3560', 0.95)), floorMat = shared(mat('#fff', 0.55)), shelfWood = shared(mat('#fff', 0.6)), shelfBack = shared(mat('#3a2a20', 0.9)), dark = shared(mat('#14161c', 0.45)), trim = shared(mat('#11131a', 0.7));
-floorMat.map = paint(1024, 1024, wood('#cbb59c', '#4a3426', 8), [2.4, 2]); const grain = paint(512, 512, wood('#7d6351', '#2a1a12'), [1, 1]); shelfWood.map = grain;
-const neonLight = new T.PointLight('#5b8cff', 7, 5, 1.8), tvLight = new T.PointLight('#9db8ff', 3, 4, 1.8);
+/* ---------- The look: surfaces, lights, ceiling, views and props, all from rooms.js ---------- */
+const lookNow = () => LOOKS[room.theme], shelfWood = shared(mat('#7d5138', 0.55)), shelfBack = shared(mat('#2c1d15', 0.9)), dark = shared(mat('#14161c', 0.45)), trim = shared(mat('#11131a', 0.7)), strips = shared(glow('#ffc98a', 2));
+const shell = new T.Group(), extras = new T.Group(), sky = new T.HemisphereLight('#fff', '#444', 1), beam = new T.SpotLight('#fff', 20, 9, 1.05, 0.7, 1.7), points = {}; scene.add(shell, extras, sky);
 {
-  scene.add(new T.HemisphereLight('#cdd8ff', '#5a4636', 1.15));
-  const top = new T.SpotLight('#ffe9d2', 40, 9, 1.05, 0.7, 1.7); top.position.set(0.2, 2.85, 0.5); top.target.position.set(0, 0, -0.7); top.castShadow = true; top.shadow.mapSize.set(1024, 1024); top.shadow.bias = -0.0008; top.shadow.normalBias = 0.02; top.shadow.radius = 5; scene.add(top, top.target);
-  for (const s of [-1, 1]) { const l = new T.PointLight('#ffe3c4', 6, 5.5, 1.7); l.position.set(s * 1.5, 1.9, -0.8); scene.add(l); }
-  const lamp = new T.PointLight('#ffb765', 5, 4.5, 1.8); lamp.position.set(-1.75, 1.42, 1.25); scene.add(lamp);
-  const rear = new T.PointLight('#ffe3c4', 7, 6, 1.6); rear.position.set(0, 2.3, 2.1); scene.add(rear);
-  const display = new T.PointLight('#fff1de', 2.6, 3, 1.6); display.position.set(2, 1.95, -1.7); scene.add(display); // on the consoles
-  neonLight.position.set(0, 2.45, -2.6); tvLight.position.set(0, 1.5, -2.2); scene.add(neonLight, tvLight);
-
-  const floor = new T.Mesh(new T.PlaneGeometry(W2 * 2, D2 * 2), floorMat); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.userData.kind = 'floor'; scene.add(floor);
-  const ceiling = new T.Mesh(new T.PlaneGeometry(W2 * 2, D2 * 2), shared(mat('#1a1d28', 1))); ceiling.rotation.x = Math.PI / 2; ceiling.position.y = HIGH; scene.add(ceiling);
-  for (const [w, x, z, r] of [[W2 * 2, 0, -D2, 0], [W2 * 2, 0, D2, Math.PI], [D2 * 2, -W2, 0, Math.PI / 2], [D2 * 2, W2, 0, -Math.PI / 2]]) {
-    const wall = plane(w, HIGH, walls, x, HIGH / 2, z); wall.rotation.y = r; wall.receiveShadow = true; wall.userData.kind = 'wall'; scene.add(wall);
-    const skirt = box(w, 0.1, 0.03, trim, x, 0.05, z); skirt.rotation.y = r; scene.add(skirt);
-  }
-  scene.add(tube(0.16, 0.17, 0.03, trim, -1.75, 0.015, 1.25), tube(0.014, 0.014, 1.35, trim, -1.75, 0.7, 1.25, 10));
-  const lampShade = new T.Mesh(new T.CylinderGeometry(0.13, 0.21, 0.27, 28, 1, true), new T.MeshStandardMaterial({ color: '#ffdca8', emissive: '#ffb050', emissiveIntensity: 1.1, side: T.DoubleSide })); lampShade.position.set(-1.75, 1.45, 1.25); scene.add(lampShade);
-  // under the TV
-  scene.add(box(2.7, 0.36, 0.45, shelfWood, 0, 0.27, -D2 + 0.26, 0.015), box(2.5, 0.08, 0.38, trim, 0, 0.05, -D2 + 0.25));
-  for (const x of [-0.89, 0, 0.89]) scene.add(box(0.84, 0.28, 0.012, dark, x, 0.27, -D2 + 0.492));
-  // the console shelves
-  for (const y of [0.8, 1.3, 1.8]) scene.add(box(1.86, 0.035, 0.36, shelfWood, 2.35, y, -D2 + 0.18));
+  beam.position.set(0.2, 2.8, 0.5); beam.target.position.set(0, 0, -0.7); beam.castShadow = true; beam.shadow.mapSize.set(1536, 1536); beam.shadow.bias = -0.0008; beam.shadow.normalBias = 0.02; beam.shadow.radius = 5; beam.shadow.camera.near = 0.3; scene.add(beam, beam.target);
+  // the same seven lamps in every look, so changing it is quick: only their place, colour and strength differ
+  for (const [k, x, y, z, far] of [['neon', 0, 2.45, -2.6, 5], ['tv', 0, 1.5, -2.2, 4], ['left', -1.5, 1.9, -0.8, 5.5], ['right', 1.5, 1.9, -0.8, 5.5], ['lamp', -1.75, 1.42, 1.25, 4.5], ['rear', 0, 2.3, 2.1, 6], ['shelf', 2, 1.95, -1.7, 3]]) { const l = new T.PointLight('#fff', 0, far, 1.8); l.userData.at = [x, y, z]; points[k] = l; scene.add(l); }
+  for (const y of [0.8, 1.3, 1.8]) scene.add(lay(box(1.86, 0.035, 0.36, shelfWood, 2.35, y, -D2 + 0.18), 1.1)); // the console shelves
+}
+const still = g => { g.traverse(o => { if (o.isMesh && !o.userData.kind) o.raycast = () => {}; }); return g; }; // taps go through scenery
+let dressing = 0, mirror = null, bounce = null;
+/** The room as its own reflections, taken from the middle of it. Leather, wood and glass pick up its lights. */
+function reflect() {
+  bounce ??= new T.PMREMGenerator(renderer); const hide = [inHand, marks, platesGroup].map(g => [g, g.visible]); for (const [g] of hide) g.visible = false; scene.environment = null;
+  const next = bounce.fromScene(scene, 0.03, 0.1, 30, { size: 128, position: new T.Vector3(0, 1.5, 0.2) }); for (const [g, v] of hide) g.visible = v; mirror?.dispose(); mirror = next; scene.environment = mirror.texture; scene.environmentIntensity = 0.75; wake();
+}
+async function drawTheme() {
+  const mine = ++dressing, look = lookNow(); await Promise.race([fetchScans(look.needs), new Promise(d => setTimeout(d, 9000))]); if (mine !== dressing) return;
+  clear(shell); clear(extras); const L = look.lights; sky.color.set(L.sky[0]); sky.groundColor.set(L.sky[1]); sky.intensity = L.sky[2]; beam.color.set(L.key[0]); beam.intensity = L.key[1];
+  for (const [k, l] of Object.entries(points)) { const [c, n, ...at] = L[k]; l.color.set(c); l.intensity = n; l.position.set(...(at.length ? at : l.userData.at)); }
+  renderer.toneMappingExposure = look.exposure; strips.emissive.set(look.strips); halo.material.color.set(look.neon); halo.material.opacity = look.halo; edges.visible = !!look.edge; if (look.edge) edges.material.emissive.set(look.edge);
+  look.shell(shell); shelfLight(shell, look.strips, look.edge, look.solid); drawWood(true); look.stand(shell, shelfWood); still(shell); drawSign(); drawRug(); drawPosters(); shade(); await drawSeats(); if (mine !== dressing) return; reflect();
+  await drawProps(mine);
+}
+async function drawProps(mine = dressing) {
+  clear(extras); if (room.props === false) { shade(); reflect(); return; } const g = new T.Group(); await lookNow().props(g); if (mine !== dressing || room.props === false) return; clear(extras); extras.add(still(g)); shade(); reflect();
 }
 
 /* ---------- The TV and the sign ---------- */
@@ -132,27 +124,26 @@ async function drawTv() {
 }
 const signMat = new T.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false }), sign = plane(2.5, 0.52, signMat, 0, 2.62, -D2 + 0.05); scene.add(sign);
 function drawSign() {
-  const color = THEMES[room.theme][2]; signMat.map?.dispose();
+  const color = lookNow().neon; signMat.map?.dispose();
   signMat.map = paint(1280, 266, (g, w, h) => {
     const text = room.sign.trim(); if (!text) return; let size = 130; do { size -= 4; font(g, size, 700); } while (g.measureText(text).width > w - 120 && size > 40);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.shadowColor = color;
     for (const [blur, wide] of [[60, 10], [26, 8], [10, 6]]) { g.shadowBlur = blur; g.lineWidth = wide; g.strokeStyle = color; g.strokeText(text, w / 2, h / 2); }
     g.shadowBlur = 0; g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.strokeText(text, w / 2, h / 2);
-  }); signMat.needsUpdate = true; neonLight.visible = !!room.sign.trim(); wake();
+  }); signMat.needsUpdate = true; points.neon.intensity = room.sign.trim() ? lookNow().lights.neon[1] : 0; wake();
 }
-function drawWood() {
-  const [, color, behind, stained, lift = 1] = WOODS[room.wood] ?? WOODS.walnut; shelfWood.map = stained ? grain : null; shelfWood.color.set(color).multiplyScalar(lift); shelfWood.roughness = stained ? 0.6 : 0.45; shelfWood.needsUpdate = true; shelfBack.color.set(behind); wake();
+async function drawWood(quiet) {
+  const [, color, behind, grained, rough] = WOODS[room.wood ?? lookNow().wood] ?? WOODS.walnut; await fetchScans(['veneer']); const v = scan('veneer'); shelfWood.map = grained ? v.map : null; shelfWood.normalMap = grained ? v.normalMap : null; shelfWood.color.set(color); shelfWood.roughness = rough; shelfWood.needsUpdate = true; shelfBack.color.set(behind); wake(); if (!quiet) reflect();
 }
 /* ---------- Seats and rugs ---------- */
 const DYES = ['#8f4a30', '#2a2d36', '#15161a', '#24407f', '#2f5d46', '#5a2a80', '#8c2f3b', '#cfc4b0'], seats = new T.Group(), rugs = new T.Group(); scene.add(seats, rugs);
 const SEATS = {
   couch: ['Couch', (g, m) => {
-    g.add(box(2.1, 0.26, 0.85, m, 0, 0.27, 0, 0.07), box(2.1, 0.5, 0.22, m, 0, 0.58, 0.36, 0.09), box(0.22, 0.42, 0.9, m, -1.05, 0.42, 0, 0.09), box(0.22, 0.42, 0.9, m, 1.05, 0.42, 0, 0.09), box(0.9, 0.14, 0.7, m, -0.47, 0.44, -0.05, 0.06), box(0.9, 0.14, 0.7, m, 0.47, 0.44, -0.05, 0.06));
-    for (const x of [-0.95, 0.95]) for (const z of [-0.33, 0.33]) g.add(tube(0.025, 0.018, 0.15, trim, x, 0.075, z, 10));
-    const p = box(0.38, 0.34, 0.14, mat('#ffd21f', 0.95), -0.72, 0.66, 0.14, 0.06); p.rotation.set(-0.3, 0.25, 0.1); g.add(p);
+    g.add(box(2.1, 0.26, 0.85, m, 0, 0.27, 0, 0.07), box(2.1, 0.5, 0.22, m, 0, 0.58, 0.36, 0.09), box(0.22, 0.42, 0.9, m, -1.05, 0.42, 0, 0.09), box(0.22, 0.42, 0.9, m, 1.05, 0.42, 0, 0.09), box(0.9, 0.14, 0.7, m, -0.47, 0.44, -0.05, 0.06), box(0.9, 0.14, 0.7, m, 0.47, 0.44, -0.05, 0.06), box(0.88, 0.36, 0.16, m, -0.47, 0.66, 0.22, 0.07), box(0.88, 0.36, 0.16, m, 0.47, 0.66, 0.22, 0.07)); g.children.forEach(o => lay(o)); g.children.slice(-2).forEach(o => { o.rotation.x = 0.16; });
+    for (const x of [-0.95, 0.95]) for (const z of [-0.33, 0.33]) g.add(tube(0.025, 0.018, 0.15, trim, x, 0.075, z, 10)); g.add(under(2.8, 1.5, 0, 0, 0.7));
   }],
-  chairs: ['Armchairs', (g, m) => { for (const s of [-1, 1]) { const c = new T.Group(); c.position.set(s * 0.72, 0, 0); c.rotation.y = s * 0.22; c.add(box(0.86, 0.24, 0.8, m, 0, 0.26, 0, 0.07), box(0.86, 0.58, 0.2, m, 0, 0.62, 0.33, 0.08), box(0.17, 0.4, 0.82, m, -0.4, 0.42, 0, 0.07), box(0.17, 0.4, 0.82, m, 0.4, 0.42, 0, 0.07), box(0.6, 0.13, 0.62, m, 0, 0.43, -0.06, 0.05)); for (const x of [-0.34, 0.34]) for (const z of [-0.3, 0.3]) c.add(tube(0.022, 0.016, 0.15, trim, x, 0.075, z, 10)); g.add(c); } }],
-  beanbags: ['Bean bags', (g, m) => { for (const [x, z, k] of [[-0.75, 0, 1], [0.7, 0.08, 0.92]]) { const b = new T.Mesh(new T.SphereGeometry(0.46, 36, 24), m), t = new T.Mesh(new T.SphereGeometry(0.3, 28, 20), m); b.scale.set(k, 0.62 * k, k); b.position.set(x, 0.27 * k, z); t.scale.set(k, 0.8 * k, 0.75 * k); t.position.set(x, 0.5 * k, z + 0.2 * k); for (const o of [b, t]) { o.castShadow = o.receiveShadow = true; g.add(o); } } }],
+  chairs: ['Armchairs', (g, m) => { for (const s of [-1, 1]) { const c = new T.Group(); c.position.set(s * 0.72, 0, 0); c.rotation.y = s * 0.22; c.add(box(0.86, 0.24, 0.8, m, 0, 0.26, 0, 0.07), box(0.86, 0.58, 0.2, m, 0, 0.62, 0.33, 0.08), box(0.17, 0.4, 0.82, m, -0.4, 0.42, 0, 0.07), box(0.17, 0.4, 0.82, m, 0.4, 0.42, 0, 0.07), box(0.6, 0.13, 0.62, m, 0, 0.43, -0.06, 0.05)); c.children.forEach(o => lay(o)); for (const x of [-0.34, 0.34]) for (const z of [-0.3, 0.3]) c.add(tube(0.022, 0.016, 0.15, trim, x, 0.075, z, 10)); c.add(under(1.3, 1.3, 0, 0, 0.7)); g.add(c); } }],
+  beanbags: ['Bean bags', (g, m) => { for (const [x, z, k, r] of [[-0.75, 0, 1.05, 0.18], [0.74, 0.06, 1, -0.2]]) { const b = beanbag(m); b.position.set(x, 0, z); b.scale.setScalar(k); b.rotation.y = r; g.add(b); } }],
   none: ['None', () => {}],
 };
 const rings = (g, w) => { for (const [r, a] of [[250, 0.55], [226, 0], [214, 0.35], [120, 0], [108, 0.4], [60, 0]]) { g.beginPath(); g.arc(w / 2, w / 2, r, 0, 7); g.fillStyle = '#fff'; g.fill(); g.fillStyle = `rgba(0,0,0,${a})`; g.fill(); } };
@@ -165,14 +156,18 @@ const RUGS = { // every pattern is drawn in white and shade, then dyed
   plain: ['Plain', 0, (g, w, h) => { g.strokeStyle = '#0005'; g.lineWidth = 18; g.strokeRect(24, 24, w - 48, h - 48); }],
   none: ['None'],
 };
-function drawSeats() { const { style = 'couch', color = DYES[0] } = room.seats ?? {}; clear(seats); seats.position.set(0, 0, 1.15); (SEATS[style] ?? SEATS.couch)[1](seats, mat(color, 1)); shade(); }
-function drawRug() {
-  const { style = 'rings', color = null } = room.rug ?? {}, [, round, draw] = RUGS[style] ?? RUGS.rings; clear(rugs); if (!draw) { wake(); return; }
-  const m = mat(new T.Color(color ?? THEMES[room.theme][3]).multiplyScalar(0.62), 1, { map: paint(round ? 512 : 768, 512, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); draw(g, w, h); }) }), r = new T.Mesh(round ? new T.CircleGeometry(round, 64) : new T.PlaneGeometry(3.3, 2.2), m);
-  r.rotation.x = -Math.PI / 2; r.position.set(0, 0.012, -0.55); r.receiveShadow = true; r.userData.kind = 'floor'; rugs.add(r); wake();
+let sitting = 0;
+async function drawSeats() {
+  const mine = ++sitting, own = SEATS[room.seats?.style], g = new T.Group(), look = lookNow();
+  if (own) { const cloth = room.seats.style === 'beanbags' ? 'cord' : 'leather'; await fetchScans([cloth]); own[1](g, scan(cloth, room.seats.color ?? DYES[0], { rough: cloth === 'leather' ? 0.8 : 1, bump: 1.2 })); } else await look.seats(g);
+  if (mine !== sitting || look !== lookNow()) return; clear(seats); seats.position.set(0, 0, 1.15); seats.add(still(g)); shade();
 }
-function drawTheme() {
-  const [, wall, neon, , floor] = THEMES[room.theme]; walls.color.set(wall); drawRug(); floorMat.color.set(floor).multiplyScalar(1.6); neonLight.color.set(neon); halo.material.color.set(neon); drawSign();
+function drawRug() {
+  const own = RUGS[room.rug?.style], [cloth, tint, size, w, d] = lookNow().rug; clear(rugs); let r;
+  if (own && !own[2]) { wake(); return; }
+  if (own) { const [, round, draw] = own, color = room.rug.color ?? tint, m = mat(new T.Color(color).multiplyScalar(0.7), 1, { map: paint(round ? 512 : 768, 512, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); draw(g, w, h); }) }); r = new T.Mesh(round ? new T.CircleGeometry(round, 64) : new T.PlaneGeometry(3.3, 2.2), m); r.rotation.x = -Math.PI / 2; r.position.set(0, 0.012, -0.55); rugs.add(r); }
+  else { r = lay(box(w, 0.022, d, scan(cloth, tint, { bump: 1.6 }), 0, 0.009, -0.45, 0.01), size); r.castShadow = false; rugs.add(r, under(w * 1.12, d * 1.16, 0, -0.45, 0.5, 0.004)); rugs.children[1].raycast = () => {}; }
+  r.receiveShadow = true; r.userData.kind = 'floor'; wake();
 }
 
 /* ---------- Bookcases ----------
@@ -186,9 +181,12 @@ for (let c = 0; c < 4; c++) {
   const back = box(CASE, high, 0.02, shelfBack, 0, high / 2, 0.012); g.add(back);
   for (const s of [-1, 1]) g.add(box(0.05, high + 0.03, SHELF, shelfWood, s * (CASE / 2 - 0.025), high / 2, SHELF / 2));
   for (let r = 0; r <= ROWS; r++) g.add(box(CASE - 0.06, 0.032, SHELF, shelfWood, 0, BASE + r * PITCH - 0.018, SHELF / 2));
-  g.add(box(CASE - 0.06, BASE - 0.03, 0.02, shelfWood, 0, (BASE - 0.03) / 2, SHELF - 0.04), box(CASE - 0.16, 0.012, 0.012, glow('#ffd9a0', 2), 0, high - 0.045, SHELF - 0.03));
-  g.traverse(o => { o.userData.kind = 'case'; o.userData.wall = wall; }); scene.add(g);
+  g.add(box(CASE - 0.06, BASE - 0.03, 0.02, shelfWood, 0, (BASE - 0.03) / 2, SHELF - 0.04), box(CASE - 0.16, 0.012, 0.012, strips, 0, high - 0.045, SHELF - 0.03)); g.children.forEach(o => { if (o.material === shelfWood) lay(o, 1.1); });
+  g.traverse(o => { o.userData.kind = 'case'; o.userData.wall = wall; }); scene.add(g); const s = under(2.1, 0.9, 0, 0, 0.75, 0.007); along(wall, c % 2 ? CASE / 2 : -CASE / 2, 0.007, 0.32, s.position); s.rotation.set(-Math.PI / 2, 0, Math.PI / 2); s.raycast = () => {}; scene.add(s);
 }
+/* A thin lit edge on every shelf, for the looks that have one. */
+const edges = new T.InstancedMesh(new T.BoxGeometry(CASE - 0.06, 0.008, 0.006), shared(glow('#ff3fa4', 1.8)), 4 * ROWS); edges.raycast = () => {}; edges.visible = false; scene.add(edges);
+for (let c = 0, v = new T.Vector3(), one = new T.Vector3(1, 1, 1); c < 4; c++) for (let r = 0; r < ROWS; r++) edges.setMatrixAt(c * ROWS + r, new T.Matrix4().compose(along(c >> 1, c % 2 ? CASE / 2 : -CASE / 2, BASE + (r + 1) * PITCH - 0.018, SHELF + 0.003, v), turn[c >> 1], one));
 
 let shelf = null, spots = [], plates = [], platesGroup = new T.Group(), atlas, moving = null, thick = 0.06; scene.add(platesGroup);
 const CELL = [64, 320];
@@ -390,7 +388,9 @@ async function drawPosters() {
     const map = paint(pw, ph, g => { if (it.pic) g.drawImage(img, 0, 0, pw, ph); else if (real) fill(g, img, 0, 0, pw, ph); else if (upright) tall(g, img, e, pw, ph); else if (img) fill(g, img, 0, 0, pw, ph); else tall(g, null, e, pw, ph); });
     const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = r; g.add(box(w + 0.07, h + 0.07, 0.03, dark, 0, 0, 0.018), plane(w, h, new T.MeshStandardMaterial({ map, roughness: 0.55, emissive: '#fff', emissiveMap: map, emissiveIntensity: 0.22 }), 0, 0, 0.0345)); g.traverse(o => Object.assign(o.userData, { kind: 'posters', slot: +i, game: it.game })); return g;
   }));
-  if (mine !== run.posters) return; clear(decor.posters); decor.posters.add(...made.filter(Boolean)); shade();
+  if (mine !== run.posters) return; clear(decor.posters); decor.posters.add(...made.filter(Boolean)); const hung = lookNow().hung ?? [];
+  for (const g of decor.posters.children) { const { slot } = g.userData; if (!hung.includes(slot)) continue; const b = new T.Box3().setFromObject(g), top = HIGH - b.max.y - 0.1; for (const x of [b.min.x + 0.08, b.max.x - 0.08]) { const c = new T.Mesh(new T.CylinderGeometry(0.003, 0.003, top, 6), inkMetal), at = g.worldToLocal(new T.Vector3(x, b.max.y + top / 2, (b.min.z + b.max.z) / 2)); c.position.copy(at); c.raycast = () => {}; g.add(c); } }
+  shade();
 }
 /** A picture with a see-through background gets a white die-cut edge. Anything else becomes an upright board. */
 function cutoutArt(img, e, real) {
@@ -438,7 +438,7 @@ function tap(x, y) {
   if (editing) return;
   if (kind === 'game' || kind === 'case') { const wall = p.x > 0 ? 1 : 0, u = wall ? p.z - MID : MID - p.z; const i = mode !== 'shelf' || near.wall !== wall ? -1 : kind === 'game' ? h.instanceId : close(wall, u, p.y); if (i >= 0) hold(i); else { toShelf(wall, u, p.y); if (!tap.told) { tap.told = true; hint('Swipe along the shelves. Tap a game to pick it up.'); } } }
   else if (kind === 'tv') { tvAt++; drawTv(); }
-  else if (kind === 'floor') { mode = 'free'; near = null; let { x: fx, z: fz } = p; if (room.seats?.style !== 'none' && Math.abs(fx) < 1.45 && fz > 0.4 && fz < 1.95) fz = fz < 1.15 ? 0.3 : 2.1; go({ x: clamp(fx, -W2 + 0.9, W2 - 0.9), y: 1.6, z: clamp(fz, -D2 + 1.1, D2 - 0.4), pitch: -0.05 }); where(); back(); }
+  else if (kind === 'floor') { mode = 'free'; near = null; let { x: fx, z: fz } = p; if (SEATS[room.seats?.style] !== SEATS.none && Math.abs(fx) < 1.45 && fz > 0.4 && fz < 1.95) fz = fz < 1.15 ? 0.3 : 2.1; if (room.props !== false && Math.abs(fx) < 0.7 && fz > -0.2 && fz < 0.75) fz = -0.35; go({ x: clamp(fx, -W2 + 0.9, W2 - 0.9), y: 1.6, z: clamp(fz, -D2 + 1.1, D2 - 0.4), pitch: -0.05 }); where(); back(); }
   else if (kind === 'posters' || kind === 'cutouts') { if (mode === 'view') { const i = games.findIndex(e => e.id === game); if (i >= 0) location.href = `/?game=${game}#library`; } else { mode = 'view'; go(viewOf(kind, slot)); back(); } }
   else if (kind === 'consoles') { if (mode === 'view') { const c = room.consoles[slot]; hint([c.name, KINDS[c.kind][0]].filter(Boolean).join(': ')); } else { mode = 'view'; go(viewOf(kind, slot)); back(); } }
 }
@@ -491,8 +491,11 @@ function frame(now) {
   const zoom = sight() - fov; if (Math.abs(zoom) > 0.02) { fov += Math.abs(zoom) < 0.1 ? zoom : zoom * k; camera.fov = fov; camera.updateProjectionMatrix(); wake(60); }
   if (now > awakeUntil) return;
   camera.position.set(cam.x, cam.y, cam.z); camera.rotation.set(cam.pitch, cam.yaw, 0); if (lift > 0.001) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * lift, innerWidth, innerHeight); else if (camera.view?.enabled) camera.clearViewOffset(); camera.updateMatrixWorld();
-  moveGames(now); if (moving) wake(); moveHeld(dt); renderer.render(scene, camera);
+  moveGames(now); if (moving) wake(); moveHeld(dt); renderer.render(scene, camera); pace(dt);
 }
+/** If frames keep coming slowly, draw fewer pixels. */
+let slow = 0, sharp = Math.min(devicePixelRatio, 2);
+function pace(dt) { if (moving || dt >= 0.05) return; slow = clamp(slow + (dt > 0.03 ? 1 : -1), 0, 60); if (slow < 45 || sharp <= 1) return; slow = 0; sharp = Math.max(1, sharp - 0.35); renderer.setPixelRatio(sharp); size(); }
 
 /* ---------- Customizing ---------- */
 let editing = null, saveTimer;
@@ -504,7 +507,7 @@ function drawMarks() { // a plus on every empty spot of the kind being edited
   for (let i = 0; i < COUNT[tab]; i++) if (!room[tab][i]) { const s = new T.Sprite(new T.SpriteMaterial({ map, toneMapped: false })), at = tab === 'consoles' ? [CONSOLE_AT[i][0], CONSOLE_AT[i][1] + 0.13, CONSOLE_AT[i][2]] : tab === 'posters' ? POSTER_AT[i].slice(0, 3).map((v, n) => (n === 1 ? v : v * 0.98)) : [CUTOUT_AT[i][0], 0.9, CUTOUT_AT[i][1]]; s.position.set(...at); s.scale.setScalar(tab === 'consoles' ? 0.14 : 0.28); Object.assign(s.userData, { kind: tab, slot: i }); marks.add(s); }
   wake();
 }
-const OVER = { consoles: { x: 2.2, y: 1.45, z: -0.55, yaw: -0.02, pitch: -0.05 }, posters: { x: 0.7, y: 1.6, z: 0.2, yaw: 0.62, pitch: 0 }, cutouts: { x: 0.4, y: 1.5, z: 0.1, yaw: 0.6, pitch: -0.1 }, room: { x: 0.5, y: 1.5, z: 1.1, yaw: 0.75, pitch: -0.05 } };
+const OVER = { consoles: { x: 2.2, y: 1.45, z: -0.55, yaw: -0.02, pitch: -0.05 }, posters: { x: 0.7, y: 1.6, z: 0.2, yaw: 0.62, pitch: 0 }, cutouts: { x: 0.4, y: 1.5, z: 0.1, yaw: 0.6, pitch: -0.1 }, room: { x: 0.5, y: 1.5, z: 1.1, yaw: 0.75, pitch: -0.05 }, look: { x: 0.35, y: 1.5, z: 2.1, yaw: 0.12, pitch: -0.1 } };
 function customize(on) {
   letGo(true); editing = on ? { tab: 'consoles', slot: null } : null; $('#sheet').hidden = !on; $('#dock').hidden = !!on; $('#top').hidden = !!on; if (on) { mode = 'view'; near = null; openTab('consoles'); } else { clear(marks); toRoom(); }
 }
@@ -515,11 +518,12 @@ function pick(tab, slot) { editing = { tab, slot }; go(viewOf(tab, slot)); drawM
 const set = (tab, slot, value) => { if (value) room[tab][slot] = value; else delete room[tab][slot]; keep(); REDRAW[tab](); drawMarks(); };
 const nameOf = (tab, it) => (tab === 'consoles' ? it.name || KINDS[it.kind][0] : it.model ? modelOf(it.model)?.name ?? 'Sign' : it.pic ? 'Your picture' : find(it.game)?.title ?? 'Gone from your log');
 const swatches = (kind, list, now) => `<div class="swatches">${list.map(p => `<button data-${kind}="${p}" aria-label="Colour ${p}" aria-pressed="${p === now}" style="background:${p}"></button>`).join('')}</div>`;
+const choices = (kind, list, now) => `<button data-${kind}="" aria-pressed="${!list[now]}">Match the room</button>${Object.entries(list).map(([k, [n]]) => `<button data-${kind}="${k}" aria-pressed="${k === now}">${n}</button>`).join('')}`;
 function panel() {
   const { tab, slot } = editing, tabs = { consoles: 'Consoles', posters: 'Posters', cutouts: 'Cutouts', room: 'Room' }; let html;
   if (tab === 'room') html = `<label class="field">Neon sign<input id="sign" maxlength="22" value="${esc(room.sign)}" placeholder="Leave blank for no sign"></label>
-    <div class="field">Room colours<div class="picks">${Object.entries(THEMES).map(([k, [n]]) => `<button data-theme="${k}" aria-pressed="${k === room.theme}">${n}</button>`).join('')}</div></div><div class="field">Bookcases and shelves<div class="picks">${Object.entries(WOODS).map(([k, [n]]) => `<button data-wood="${k}" aria-pressed="${k === (room.wood ?? 'walnut')}">${n}</button>`).join('')}</div></div><div class="field">Seats<div class="picks">${Object.entries(SEATS).map(([k, [n]]) => `<button data-seats="${k}" aria-pressed="${k === (room.seats?.style ?? 'couch')}">${n}</button>`).join('')}</div>${room.seats?.style === 'none' ? '' : swatches('seat-dye', DYES, room.seats?.color ?? DYES[0])}</div>
-    <div class="field">Rug<div class="picks">${Object.entries(RUGS).map(([k, [n]]) => `<button data-rug="${k}" aria-pressed="${k === (room.rug?.style ?? 'rings')}">${n}</button>`).join('')}</div>${room.rug?.style === 'none' ? '' : swatches('rug-dye', DYES, room.rug?.color)}</div><label class="switch">Put the backlog on the shelves too<input type="checkbox" id="with-backlog" ${room.backlog ? 'checked' : ''}></label>${models.length ? `<div class="field">3D model credits<ul class="credits">${models.map(m => `<li><a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.title)}</a> by ${esc(m.by)}</li>`).join('')}</ul></div><p class="soft">From Sketchfab, used under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changed to load faster and fit the room.</p>` : ''}`;
+    <div class="field">Room<div class="picks">${Object.entries(LOOKS).map(([k, { name }]) => `<button data-theme="${k}" aria-pressed="${k === room.theme}">${name}</button>`).join('')}</div></div><label class="switch">Plants and props<input type="checkbox" id="with-props" ${room.props === false ? '' : 'checked'}></label><div class="field">Bookcases and shelves<div class="picks">${choices('wood', WOODS, room.wood)}</div></div><div class="field">Seats<div class="picks">${choices('seats', SEATS, room.seats?.style)}</div>${!SEATS[room.seats?.style] || room.seats.style === 'none' ? '' : swatches('seat-dye', DYES, room.seats.color ?? DYES[0])}</div>
+    <div class="field">Rug<div class="picks">${choices('rug', RUGS, room.rug?.style)}</div>${!RUGS[room.rug?.style] || room.rug.style === 'none' ? '' : swatches('rug-dye', DYES, room.rug.color)}</div><label class="switch">Put the backlog on the shelves too<input type="checkbox" id="with-backlog" ${room.backlog ? 'checked' : ''}></label>${models.length ? `<div class="field">3D model credits<ul class="credits">${models.map(m => `<li><a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.title)}</a> by ${esc(m.by)}</li>`).join('')}</ul></div><p class="soft">From Sketchfab, used under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changed to load faster and fit the room.</p>` : ''}<p class="soft">Room materials, furniture and plants from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p>`;
   else if (slot == null) html = `<p class="soft">${{ consoles: 'Pick a spot to add a console. The designs are made for this room. Name each one after yours.', posters: 'Pick a frame, then a game from your log or a picture of your own.', cutouts: 'Stand-up cutouts. A picture with a see-through background is cut out around its shape.' }[tab]}</p><div class="grid">${Array.from({ length: COUNT[tab] }, (_, i) => { const it = room[tab][i]; return `<button class="slot ${it ? '' : 'empty'}" data-slot="${i}">${it ? esc(nameOf(tab, it)) : '+ Add'}<small>${SPOT_NAME[tab](i)}</small></button>`; }).join('')}</div>`;
   else if (tab === 'consoles') {
     const c = room.consoles[slot]; html = `<button class="back" data-do="spots">‹ All spots</button>${models.some(m => m.for === 'console') ? `<div class="field">Real consoles<div class="picks">${models.filter(m => m.for === 'console').map(m => `<button data-kind="model-${m.id}" aria-pressed="${c?.kind === `model-${m.id}`}">${esc(m.name)}</button>`).join('')}</div></div>` : ''}<div class="field">Room designs<div class="picks">${Object.entries(KINDS).filter(([k]) => !k.startsWith('model-')).map(([k, [n]]) => `<button data-kind="${k}" aria-pressed="${c?.kind === k}">${n}</button>`).join('')}</div></div>
@@ -561,14 +565,14 @@ document.addEventListener('click', ev => {
   else if (d.kind) { const c = room.consoles[editing.slot]; const named = !c?.name || models.some(m => m.name === c.name); set('consoles', editing.slot, { color: PAINT[0], name: '', ...c, kind: d.kind, ...(named ? { name: modelOf(d.kind.slice(6))?.name ?? '' } : {}) }); if (c && ![c.kind, d.kind].some(k => k === 'photo' || k.startsWith('model-'))) for (const o of b.parentNode.children) o.setAttribute('aria-pressed', o === b); else panel(); }
   else if (d.paint) { set('consoles', editing.slot, { ...room.consoles[editing.slot], color: d.paint }); for (const o of b.parentNode.children) o.setAttribute('aria-pressed', o === b); }
   else if (d.game) { set(editing.tab, editing.slot, { game: +d.game }); hint(`${find(+d.game).title} is up`); }
-  else if (d.seats || d.seatDye) { room.seats = { style: 'couch', color: DYES[0], ...room.seats, ...(d.seats ? { style: d.seats } : { color: d.seatDye }) }; keep(); drawSeats(); go(SEE.seats); repanel(); }
-  else if (d.rug || d.rugDye) { room.rug = { style: 'rings', color: null, ...room.rug, ...(d.rug ? { style: d.rug } : { color: d.rugDye }) }; keep(); drawRug(); go(SEE.rug); repanel(); }
-  else if (d.wood) { go(OVER.room); room.wood = d.wood; keep(); drawWood(); for (const o of b.parentNode.children) o.setAttribute('aria-pressed', o === b); }
-  else if (d.theme) { room.theme = d.theme; keep(); drawTheme(); panel(); }
+  else if ('seats' in d || d.seatDye) { room.seats = d.seats === '' ? null : { style: 'couch', color: DYES[0], ...room.seats, ...(d.seats ? { style: d.seats } : { color: d.seatDye }) }; keep(); drawSeats(); go(SEE.seats); repanel(); }
+  else if ('rug' in d || d.rugDye) { room.rug = d.rug === '' ? null : { style: 'rings', color: null, ...room.rug, ...(d.rug ? { style: d.rug } : { color: d.rugDye }) }; keep(); drawRug(); go(SEE.rug); repanel(); }
+  else if ('wood' in d) { go(OVER.room); room.wood = d.wood || null; keep(); drawWood(); repanel(); }
+  else if (d.theme) { if (d.theme === room.theme) return; Object.assign(room, { theme: d.theme, seats: null, rug: null, wood: null }); keep(); go(OVER.look); drawTheme(); repanel(); } // a look arrives whole; change its parts after
 });
 document.addEventListener('input', ev => {
   const t = ev.target; if (t.id === 'find') $('#found').innerHTML = finds(t.value); else if (t.id === 'sign') { room.sign = t.value; keep(); drawSign(); }
-  else if (t.id === 'plate') { room.consoles[editing.slot].name = t.value; keep(); drawConsoles(); } else if (t.id === 'with-backlog') { room.backlog = t.checked; keep(); fillShelves(); } else if (t.id === 'file' && t.files[0]) upload(t.files[0]);
+  else if (t.id === 'plate') { room.consoles[editing.slot].name = t.value; keep(); drawConsoles(); } else if (t.id === 'with-props') { room.props = t.checked; keep(); drawProps(); } else if (t.id === 'with-backlog') { room.backlog = t.checked; keep(); fillShelves(); } else if (t.id === 'file' && t.files[0]) upload(t.files[0]);
 });
 const sorts = () => { $('#sorts').innerHTML = Object.entries(SORTS).map(([k, [n]]) => `<button data-sort="${k}" aria-pressed="${k === room.sort}">${n}</button>`).join(''); };
 
@@ -577,15 +581,15 @@ function starter() {
   const best = games.filter(e => e.art_url && e.status !== 'backlog').sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.hours ?? 0) - (a.hours ?? 0)), used = {}, seen = p => games.some(e => e.platform === p);
   const posters = Object.fromEntries(best.slice(1, 5).map((e, i) => [i, { game: e.id }])), cutouts = best[0] ? { 0: { game: best[0].id } } : {};
   [['Xbox', 'tower', '#23262f'], ['PlayStation', 'deck', '#e9e9e4'], ['Nintendo Switch', 'hybrid', '#8b90a0'], ['PC', 'pc', '#23262f']].filter(([p]) => seen(p)).forEach(([name, kind, color], i) => { used[[4, 0, 2, 8][i]] = { kind, color, name }; });
-  return { sort: 'console', backlog: false, theme: 'night', sign: 'GAME LOG', consoles: used, posters, cutouts };
+  return { sort: 'console', backlog: false, theme: 'starlight', sign: 'GAME LOG', consoles: used, posters, cutouts };
 }
-const fits = r => r && SORTS[r.sort] && THEMES[r.theme] && typeof r.sign === 'string' && r.consoles && r.posters && r.cutouts;
+const fits = r => r && SORTS[r.sort] && (LOOKS[r.theme] || RENAMED[r.theme]) && typeof r.sign === 'string' && r.consoles && r.posters && r.cutouts;
 (async () => {
   try {
     const [log, cave, list] = await Promise.all([api('entries'), api('cave'), Promise.all(['', 'mine/'].map(d => fetch(`/models/${d}models.json`).then(r => (r.ok ? r.json() : [])).then(l => l.map(m => ({ ...m, mine: !!d }))).catch(() => []))).then(([shared, mine]) => [...shared.filter(m => !mine.some(o => o.id === m.id)), ...mine]), document.fonts?.load('800 40px Archivo').catch(() => {})]);
-    games = log.entries; patches = cave.spines ?? {}; const first = starter(); room = fits(cave.room) ? cave.room : first; models = list; for (const m of models) if (m.for === 'console') KINDS[`model-${m.id}`] = [m.name, null]; moveIn(); size(); sorts(); drawTheme(); drawWood(); drawSeats(); buildGames(); fillShelves(true); drawConsoles(); drawTv(); drawPosters(); drawCutouts();
+    games = log.entries; patches = cave.spines ?? {}; const first = starter(); room = fits(cave.room) ? cave.room : first; if (RENAMED[room.theme]) { Object.assign(room, { theme: RENAMED[room.theme], seats: null, rug: null, wood: null }); keep(); } models = list; for (const m of models) if (m.for === 'console') KINDS[`model-${m.id}`] = [m.name, null]; moveIn(); size(); sorts(); buildGames(); fillShelves(true); drawConsoles(); drawTv(); drawCutouts(); drawTheme(); await Promise.race([fetchScans(lookNow().needs), new Promise(d => setTimeout(d, 6000))]);
     $('#dock').hidden = false; $('#wait').classList.add('off'); if (!calm) { cam.yaw = 1.5; } last = performance.now(); requestAnimationFrame(frame); setTimeout(dyeSpines, 2500); setTimeout(() => hint('Drag to look around. Tap a bookcase to walk up to it.'), 900);
   } catch (e) { console.error(e); $('#wait').textContent = e.message || 'The room couldn’t open.'; }
 })();
-window.cave = { hop, themes: () => Object.keys(THEMES).filter(k => k !== room.theme).slice(0, 2).concat(room.theme), theme: k => { room.theme = k; drawTheme(); wake?.(900); }, tour: k => { letGo(true); mode = 'view'; near = null; go(OVER[k]); }, sort: () => { room.sort = room.sort === 'rating' ? 'completion' : 'rating'; sorts(); fillShelves(); }, wide: () => { mode = 'view'; near = null; go({ x: 0.9, y: 1.45, z: -0.7, yaw: Math.PI / 2, pitch: -0.06 }); }, hold: id => { const i = games.findIndex(e => e.id === id), p = spots[i]?.at; if (p) { toShelf(p.wall, p.u, p.y + 0.15); setTimeout(() => hold(i), 700); } } }; // for the reel
+window.cave = { hop, weight: () => ({ ...renderer.info.render, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries }), themes: () => Object.keys(LOOKS).filter(k => k !== room.theme).concat(room.theme), warm: () => Promise.all(Object.values(LOOKS).map(l => fetchScans(l.needs))), theme: k => { Object.assign(room, { theme: k, seats: null, rug: null, wood: null }); drawTheme(); }, see: k => { letGo(true); mode = 'view'; near = null; go({ start: home(), look: OVER.look, left: { x: 1.6, y: 1.5, z: 1.4, yaw: 0.85, pitch: -0.04 }, right: { x: -1.6, y: 1.5, z: 1.4, yaw: -0.85, pitch: -0.04 }, back: { x: 0, y: 1.55, z: -1.9, yaw: Math.PI, pitch: -0.1 }, seat: { x: 0.6, y: 1.35, z: -0.9, yaw: Math.PI + 0.2, pitch: -0.3 }, tv: { x: 0.3, y: 1.2, z: -1.2, yaw: 0.1, pitch: -0.15 } }[k]); }, tour: k => { letGo(true); mode = 'view'; near = null; go(OVER[k]); }, sort: () => { room.sort = room.sort === 'rating' ? 'completion' : 'rating'; sorts(); fillShelves(); }, wide: () => { mode = 'view'; near = null; go({ x: 0.9, y: 1.45, z: -0.7, yaw: Math.PI / 2, pitch: -0.06 }); }, hold: id => { const i = games.findIndex(e => e.id === id), p = spots[i]?.at; if (p) { toShelf(p.wall, p.u, p.y + 0.15); setTimeout(() => hold(i), 700); } } }; // for the reel
 addEventListener('pageshow', ev => { if (ev.persisted) location.reload(); }); // back from the log: show any changes
