@@ -354,12 +354,25 @@ async function saveWrap(f) {
 let found = [], picked = null, searchTimer, searchRun = 0;
 function searchSoon(q, delay = 350) {
   clearTimeout(searchTimer); const run = ++searchRun; picked = null;
-  if (q.trim().length < 2) { found = []; drawFound(''); return; }
+  if (q.trim().length < 2) { found = []; drawFound(''); suggestPrice(); return; }
   searchTimer = setTimeout(async () => {
     drawFound('Searching…');
-    try { const r = await api.search(q.trim()); if (run !== searchRun) return; found = r.results; drawFound(found.length ? '' : 'No match found. You can still log it.'); }
+    try { const r = await api.search(q.trim()); if (run !== searchRun) return; found = r.results; drawFound(found.length ? '' : 'No match found. You can still log it.'); suggestPrice(); }
     catch (e) { if (run === searchRun) { found = []; drawFound(`${e.message} You can still log it.`); } }
   }, delay);
+}
+/** While adding: fill in Steam's full price once it's clear which game this is. Never over a price you typed, and not when it cost nothing extra. */
+const priceTags = new Map(); // name or Steam id -> promise of a price
+async function suggestPrice() {
+  const f = $('#entry'), note = $('#price-note'); if (!note || f.price.dataset.mine) return;
+  const same = found.find(g => nameKey(g.name) === nameKey(f.title.value)), g = picked ?? same, as = g && { ...g, title: g.name, match_state: 'matched' };
+  const set = (price, why = '') => { f.price.value = price ?? ''; note.textContent = why; note.hidden = !why; };
+  if (!g || f.gamepass.checked || f.replay.checked || (f.status.value === 'backlog' && !f.owned.checked) || playedBefore(as).length) return set(null);
+  const back = inBacklog(as); if (back?.price != null) return set(back.price, 'The price on your backlog entry.');
+  const key = String(g.steam_id ?? g.name); if (!priceTags.has(key)) priceTags.set(key, live.call(`price?${new URLSearchParams({ name: g.name, ...(g.steam_id ? { steam_id: g.steam_id } : {}), ...(g.released ? { released: g.released } : {}) })}`).then(r => r.price).catch(() => { priceTags.delete(key); return null; }));
+  const price = await priceTags.get(key), now = picked ?? found.find(x => nameKey(x.name) === nameKey(f.title.value));
+  if (!f.isConnected || f.price.dataset.mine || now !== g || f.gamepass.checked || f.replay.checked) return;
+  set(price, price == null ? '' : price ? 'Steam’s full price. Change it if you paid something else.' : 'Free on Steam.');
 }
 function drawFound(msg) { const box = $('#found'); if (box) box.innerHTML = msg ? `<p class="soft">${esc(msg)}</p>` : (picked ? [hit(picked, found.indexOf(picked), true)] : found.slice(0, 5).map((g, i) => hit(g, i))).join('') + (picked ? '<button type="button" class="plain" id="unpick" style="justify-self:start">Pick a different one</button>' : ''); }
 function matchSheet(id, results) {
@@ -403,7 +416,7 @@ function form(id, preset = {}) {
   <fieldset><legend>Platform</legend>${radio('platform', PLATFORMS.map(p => [p, p]), e.platform)}</fieldset>
   <div class="two" data-when="log">${input('started', 'Started', e.precision === 'year' ? '' : e.started, 'type="date"')}${input('finished', 'Finished', e.precision === 'year' ? '' : e.finished, 'type="date"')}</div>
   ${e.precision === 'year' ? '' : `<div id="only-year">${input('start_year', 'Don’t know the day? Just the year you started', e.start_year, 'type="number" min="1980" max="2100" inputmode="numeric" placeholder="2025"')}</div>`}${e.precision === 'year' ? `<p class="soft small" data-when="log">Only the year is known: ${when(e).slice(0, 4)}. Add dates here if you find them.</p>` : ''}<div class="two" id="result" data-when="log">${input('rating', 'Your rating /10', e.rating, 'type="number" min="0" max="10" step="any" inputmode="decimal"')}${input('hours', 'Hours played', e.hours, 'type="number" min="0" step="any" inputmode="decimal"')}</div>
-  ${input('price', 'Price paid', e.price, 'type="number" min="0" step="any" inputmode="decimal" placeholder="Leave blank if free or Game Pass"')}
+  ${input('price', 'Price paid', e.price, 'type="number" min="0" step="any" inputmode="decimal" placeholder="Leave blank if free or Game Pass"')}${adding ? '<p class="soft small" id="price-note" role="status" hidden></p>' : ''}
   <fieldset><legend>Extras</legend><div class="picks">${box('gamepass', 'Game Pass', e.gamepass)}${box('completed', '100%', e.completed)}${box('replay', 'Replay', e.replay)}${box('owned', 'Owned', e.owned)}</div></fieldset>
   <label class="field">Notes<textarea name="notes" id="i-notes">${esc(e.notes)}</textarea></label>${adding ? '' : more}
   ${adding ? '' : `<button type="button" class="plain danger" data-act="delete">${e.status === 'backlog' ? 'Remove from backlog' : 'Delete this entry'}</button><div class="savebar"><p class="err" id="form-error" role="alert"></p><button class="primary">Save</button></div>`}</form>`, adding && matchMedia('(max-width:699px)').matches);
@@ -551,10 +564,10 @@ document.addEventListener('click', async ev => {
   else if (t.id === 'clear') { state.libYear = state.platform = state.genre = ''; filtered(); }
   else if (t.id === 'show') closeFilter();
   else if (t.id === 'owned') { state.owned = !state.owned; t.setAttribute('aria-pressed', state.owned); $('#results').innerHTML = results(); }
-  else if (t.id === 'unpick') { picked = null; drawFound(''); drawLink(); }
+  else if (t.id === 'unpick') { picked = null; drawFound(''); drawLink(); suggestPrice(); }
   else if (d.hit) {
     picked = found[+d.hit];
-    if ($('#matcher')) { const g = picked; await lookUp(id, g); } else { drawFound(''); drawLink(); }
+    if ($('#matcher')) { const g = picked; await lookUp(id, g); } else { drawFound(''); drawLink(); suggestPrice(); }
   }
   else if (d.act === 'edit') form(id);
   else if (d.act === 'match') matchSheet(id);
@@ -598,9 +611,11 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'q') { state.q = t.value; $('#results').innerHTML = results(); }
   else if (t.id === 'find' || (t.id === 'i-title' && $('#found'))) { searchSoon(t.value); drawLink(); }
+  else if (t.id === 'i-price') { t.dataset.mine = 1; const n = $('#price-note'); if (n) n.hidden = true; }
 });
 document.addEventListener('change', ev => {
   const t = ev.target;
+  if (['status', 'gamepass', 'replay', 'owned'].includes(t.name)) suggestPrice();
   if (t.name === 'status') statusFields(true);
   else if (t.id === 'i-started') yearOnly();
   else if (t.id === 'reveal') $('#password').type = t.checked ? 'text' : 'password';

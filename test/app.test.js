@@ -187,3 +187,7 @@ test('backlog games get Steam’s regular price, never the sale price, and what 
   await tick(env, '2026-12-29T05:02:00Z'); const { prices, entries } = (await c.call('entries')).data; assert.deepEqual(prices, { [ids[0]]: 38.99, [ids[1]]: 79.99, [ids[2]]: 0 }); assert.ok(ids.every(id => entries.find(e => e.id === id).price == null));
   const asks = () => net.calls.filter(u => u.includes('GetItems') && !decodeURIComponent(u).includes('include_assets')).length; net.calls.length = 0; await tick(env, '2026-12-29T05:03:00Z'); assert.equal(asks(), 0); // weekly
 });
+test('the add form can ask for a game’s full Steam price, by id or by name', async () => {
+  const c = await client(); assert.equal((await c.call('price?name=Hades II')).status, 401); await c.signIn(); const price = async q => (await c.call(`price?${new URLSearchParams(q)}`)).data.price;
+  assert.equal(await price({ steam_id: 1145350 }), 38.99); assert.equal(await price({ name: 'Hades II' }), 38.99); assert.equal(await price({ steam_id: 570 }), 0); assert.equal(await price({ name: 'Zzyzx Unheard Of' }), null); assert.equal(await price({}), null);
+});

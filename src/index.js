@@ -4,7 +4,7 @@ import { login, logoutCookie, signedIn } from './auth.js';
 import { extraById } from './extras.js';
 import { ensureSetup } from './setup.js';
 import { backUp, backupDue, backupStatus, hasBackup } from './backup.js';
-import { autoMatch, canReplaceArt, details, hasIgdb, isTitled, playedBy, search, timeToBeat, titledArt } from './providers.js';
+import { autoMatch, canReplaceArt, details, fullPrice, hasIgdb, isTitled, playedBy, search, timeToBeat, titledArt } from './providers.js';
 
 const STATUSES = ['backlog', 'playing', 'ongoing', 'finished', 'bounced', 'played'];
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'cache-control': 'no-store', ...headers } });
@@ -192,6 +192,10 @@ async function api(req, env) {
     const keys = Object.keys(f);
     const r = await env.DB.prepare(`INSERT INTO entries (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).bind(...keys.map(k => f[k])).run();
     return json(await get(env, r.meta.last_row_id), 201);
+  }
+  if (path === '/api/price' && method === 'GET') {
+    const q = url.searchParams, id = q.get('steam_id'), name = (q.get('name') ?? '').trim().slice(0, 200);
+    return json({ price: await fullPrice({ steam_id: /^\d{1,10}$/.test(id ?? '') ? Number(id) : null, name, released: q.get('released') }).catch(() => null) });
   }
   if (path === '/api/search' && method === 'GET') {
     const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);

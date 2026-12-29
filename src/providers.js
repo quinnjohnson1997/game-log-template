@@ -83,6 +83,11 @@ async function onSteam(name, released) {
   const year = released?.slice(0, 4);
   return found.find(g => g.score === found[0].score && year && g.name.includes(`(${year})`)) ?? found.find(g => !/\((19|20)\d\d\)/.test(g.name)) ?? found[0] ?? null;
 }
+/** Steam's regular price in dollars for one game, by id or by name. Null when Steam doesn't sell it or isn't sure which game it is. */
+export async function fullPrice({ steam_id, name, released }) {
+  const id = steam_id ?? (name ? (await onSteam(name, released))?.steam_id : null), cents = id ? (await listPrices([id])).get(Number(id)) : null;
+  return cents == null ? null : cents / 100;
+}
 /** Key art with the title in it, or {} when Steam doesn't sell the game. Tries each name in turn. */
 export async function titledArt({ names, steam_id, released }) {
   let id = steam_id;
