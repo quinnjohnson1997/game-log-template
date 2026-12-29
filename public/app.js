@@ -97,7 +97,7 @@ const inBoth = () => state.entries.filter(e => e.status === 'backlog' && playedB
 const history = e => `${label(e)}${when(e) ? `, ${e.precision === 'day' && monthOf(e) ? `${MONTHS[monthOf(e) - 1]} ${when(e).slice(0, 4)}` : nice(when(e), e.precision)}` : ''}`;
 
 /* ---------- Screens ---------- */
-const credit = () => `<footer>Game details from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> and <a href="https://store.steampowered.com" target="_blank" rel="noopener">Steam</a>. Scores by <a href="https://www.metacritic.com" target="_blank" rel="noopener">Metacritic</a>.</footer>`;
+const credit = () => `<footer>Game details from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a>${state.beat?.on ? ', ' : ' and '}<a href="https://store.steampowered.com" target="_blank" rel="noopener">Steam</a>${state.beat?.on ? ' and <a href="https://www.igdb.com" target="_blank" rel="noopener">IGDB</a>' : ''}. Scores by <a href="https://www.metacritic.com" target="_blank" rel="noopener">Metacritic</a>.</footer>`;
 const hits = e => !state.q || `${e.title} ${e.notes ?? ''}`.toLowerCase().includes(state.q.toLowerCase());
 const logged = () => state.entries.filter(e => e.status !== 'backlog');
 const allGenres = list => [...new Set(list.flatMap(e => e.genres))].sort();
