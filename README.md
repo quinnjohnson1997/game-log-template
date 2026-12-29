@@ -1,7 +1,8 @@
 # Game Log
 
 A game log you host yourself, for free. Type a game and it's logged, then the art, genre and Metacritic score fill in.
-You get a shelf of this year's games, a searchable library, a backlog, stats, and a year in review every December.
+You get a shelf of this year's games, a searchable library, a backlog that can pick your next game, stats, a year in
+review every December, and a 3D room to walk around in with your whole collection on the shelves.
 
 Your copy is yours alone: your own address, password and database. Nobody else can see it, including whoever shared this.
 
@@ -42,6 +43,31 @@ You need free accounts at [GitHub](https://github.com/signup), [Cloudflare](http
 - **"No password on the server yet"**: `APP_PASSWORD` hasn't reached the app. Check its name and publish again.
 - **The build fails**: check the database ID in `wrangler.jsonc`.
 - **Stats says "Only Steam is connected"**: the app doesn't have `RAWG_KEY`.
+
+## Time to beat and console covers (optional)
+
+Free, and worth it if you play on PlayStation or Nintendo. IGDB adds times to beat, and upright covers for games Steam
+doesn't sell. It uses a Twitch account.
+
+1. Turn on two-factor sign-in at [Twitch](https://www.twitch.tv), under Settings, Security and Privacy.
+2. [Register an app](https://dev.twitch.tv/console/apps/create): any unique name, `https://localhost` as the redirect
+   address, Application Integration as the category, and Confidential as the type.
+3. Open it, copy the Client ID, then make a New Secret and copy that too.
+4. In Cloudflare, next to `RAWG_KEY`, add them as `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`, then publish again.
+
+Stats shows the times being filled in, or says if the keys were refused.
+
+## If an AI agent is setting this up
+
+- Follow **By hand** above. `npm ci`, then `npm test` checks the code. There is no build step.
+- The person has to make the accounts, choose the password and enter every password, key and token in Cloudflare
+  themselves. Never ask for them in a chat, and never put them in a file or a commit.
+- `wrangler.jsonc` needs their own `database_id`. The app builds its own tables the first time someone signs in, so don't
+  run any migrations.
+- The deploy command is `npx wrangler deploy`. Leave `scripts/share-secrets.mjs` as the build command in
+  `wrangler.jsonc`: it passes secrets saved as build settings on to the app.
+- Finish with **Turn on updates** below, by adding `scripts/update.yml` to the copy as `.github/workflows/update.yml`.
+- Later updates replace the app's files, so keep personal changes to `wrangler.jsonc` and `public/models/mine`.
 
 ## Updating your copy
 
@@ -114,8 +140,7 @@ This replaces everything in the log. Without backups set up, Stats still has a C
   the room can be changed under Customize.
 - **The reel** at the bottom of Stats plays a short promo with your own games in it. Screen-record it to share.
 - RAWG's free plan is for non-commercial use and asks for the credit link at the bottom of each screen. Please leave it there.
-- Time to beat is optional. It needs a free [Twitch developer](https://dev.twitch.tv/console/apps/create) app, saved as
-  `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`.
+- **Prices** are Steam's regular prices in Canadian dollars. Type over them if you paid something else.
 
 ## Your own 3D consoles (optional)
 
