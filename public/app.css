@@ -33,10 +33,13 @@ a{color:inherit;text-underline-offset:3px}
 .pill{position:absolute;inset:5px auto 5px 5px;width:calc((100% - 10px)/5);border-radius:26px;background:light-dark(#00000014,#ffffff2b);transform:translateX(calc(var(--at,0)*100%));transition:transform .38s cubic-bezier(.3,1.25,.45,1),background .2s}#tabs:has(button:active) .pill{background:light-dark(#00000021,#ffffff40)}
 #tabs #add{height:44px;margin:0 7px;background:var(--brand);color:#fff;border-radius:22px}
 /* The + spins and shrinks into the d-pad of a controller that draws itself around it. It spins back when the form closes. */
-#add svg{overflow:visible}#add .plus{transform-origin:12px 12px;vector-effect:non-scaling-stroke;transition:rotate .36s cubic-bezier(.3,.6,.3,1),scale .24s .08s ease-in-out,translate .24s .08s ease-in-out}#add.go .plus{translate:-4px -1.500px;rotate:360deg;scale:.31}
-#add .pad{stroke-width:2;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .2s ease-in,opacity .01s .2s}#add.go .pad{stroke-dashoffset:0;opacity:1;transition:stroke-dashoffset .24s .13s ease-out,opacity .01s .13s}
-#add .dots{fill:currentColor;stroke:none;transform-origin:16.300px 10.600px;transform:scale(0);transition:transform .14s}#add.go .dots{transform:none;transition:transform .18s .24s cubic-bezier(.3,1.8,.5,1)}
+#add svg{overflow:visible}#add .plus{transform-origin:12px 12px;vector-effect:non-scaling-stroke;transition:rotate .8s cubic-bezier(.4,.1,.2,1),scale .42s .26s ease-in-out,translate .42s .26s ease-in-out}#add.go .plus{translate:-4px -1.500px;rotate:360deg;scale:.31}
+#add .pad{stroke-width:2;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .2s ease-in,opacity .01s .2s}#add.go .pad{stroke-dashoffset:0;opacity:1;transition:stroke-dashoffset .42s .36s ease-out,opacity .01s .36s}
+#add .dots{fill:currentColor;stroke:none;transform-origin:16.300px 10.600px;transform:scale(0);transition:transform .14s}#add.go .dots{transform:none;transition:transform .24s .62s cubic-bezier(.3,1.8,.5,1)}
 #sheet.rise{animation:rise .34s cubic-bezier(.2,.85,.25,1)}#sheet.rise::backdrop{animation:dim .34s}@keyframes rise{from{transform:translateY(100%)}}@keyframes dim{from{opacity:0}}
+#sheet.drop{animation:drop .26s cubic-bezier(.5,0,.8,.4) forwards}@keyframes drop{to{transform:translateY(100%)}}
+#sheet.dock{position:fixed;inset:0;z-index:4;scroll-padding:80px 0 110px}#sheet.dock #entry{padding-bottom:calc(100px + env(safe-area-inset-bottom))}html:has(#sheet.dock[open]){overflow:hidden}
+.bar.trio{display:grid;grid-template-columns:1fr auto 1fr}.trio button{justify-self:start}.trio .primary{justify-self:end}.trio .err{grid-column:1/-1}.trio .err:empty{display:none}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
 /* home hero: the year's games on a shelf */
 .hero{background:var(--brand);color:#fff;margin:calc(-16px - env(safe-area-inset-top)) calc(50% - 50vw) 22px;padding:calc(8px + env(safe-area-inset-top)) 0 0;overflow:hidden}

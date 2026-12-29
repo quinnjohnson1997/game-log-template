@@ -292,7 +292,14 @@ function loginScreen(error = '') {
 
 /* ---------- One game ---------- */
 const sheet = $('#sheet');
-const show = html => { sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; };
+const docked = () => sheet.open && sheet.classList.contains('dock');
+/** Pages open over everything. On a phone the Add form is docked: it opens behind the menu, which stays usable. */
+const show = (html, dock = false) => {
+  sheet.innerHTML = html;
+  if (docked() && !dock) { sheet.classList.remove('dock', 'rise', 'drop'); sheet.close(); }
+  if (!sheet.open) { sheet.classList.toggle('dock', dock); $('#view').inert = dock; if (dock) sheet.show(); else sheet.showModal(); }
+  sheet.scrollTop = 0; paintTop();
+};
 const bar = (title, close = 'Close') => `<div class="bar"><h3 id="sheet-title">${title}</h3><button data-close>${close}</button></div>`;
 function detail(id, busy, message = '') {
   const e = find(id), fact = (dt, dd) => (dd ? `<div><dt>${dt}</dt><dd>${dd}</dd></div>` : '');
@@ -360,20 +367,36 @@ function matchSheet(id, results) {
 const radio = (name, list, value) => `<div class="picks">${list.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
 const box = (name, label, on) => `<label><input type="checkbox" name="${name}" ${on ? 'checked' : ''}>${label}</label>`;
 const input = (name, label, value, attrs) => `<label class="field">${label}<input name="${name}" id="i-${name}" value="${esc(value)}" ${attrs}></label>`;
-/** The + turns into a controller, then the form slides up. No keyboard until a field is tapped. */
+/** The + turns into a controller while the form slides up behind the menu. No keyboard until a field is tapped.
+    Leaving by the menu keeps a half-filled form for next time. Cancel throws it away. */
+let draft = null;
 function addGame(button) {
-  if (still()) return form(null);
-  if (button.classList.contains('go')) return;
-  button.classList.add('go');
-  setTimeout(() => { sheet.classList.add('rise'); form(null); }, 340);
+  if (sheet.matches('.rise, .drop')) return; // still moving
+  if (docked()) return closeAdd(true);
+  const kept = draft; draft = null;
+  if (!still()) sheet.classList.add('rise');
+  form(null);
+  if (kept) { sheet.replaceChildren(...kept.nodes); ({ found, picked } = kept); }
+  if (docked()) button.classList.add('go');
+}
+function closeAdd(keep) {
+  if (sheet.classList.contains('drop')) return;
+  draft = keep && $('#i-title')?.value.trim() ? { nodes: [...sheet.childNodes], found, picked } : null;
+  $('#add').classList.remove('go'); sheet.classList.remove('rise');
+  if (still()) return sheet.close();
+  sheet.classList.add('drop'); setTimeout(() => { if (docked()) sheet.close(); }, 240);
 }
 sheet.addEventListener('animationend', e => { if (e.target === sheet) sheet.classList.remove('rise'); });
-sheet.addEventListener('close', () => { sheet.classList.remove('rise'); $('#add').classList.remove('go'); });
+sheet.addEventListener('close', () => {
+  if (docked()) return;
+  sheet.classList.remove('rise', 'drop', 'dock'); $('#add').classList.remove('go'); $('#view').inert = false; paintTop();
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && docked()) closeAdd(true); });
 function form(id, preset = {}) {
   const adding = id == null, e = { status: state.tab === 'backlog' ? 'backlog' : 'playing', started: today(), platform: localGet('platform')?.replace(/^PS$/, 'PlayStation').replace(/^Switch$/, 'Nintendo Switch') ?? 'Xbox', genres: [], owned: 1, precision: 'day', ...(adding ? {} : find(id)), ...preset };
   found = []; picked = null; ++searchRun;
   const more = `${input('genres', 'Genres', e.genres.join(', '), 'placeholder="Action, RPG"')}<div class="two">${input('metacritic', 'Metacritic', e.metacritic, 'type="number" min="0" max="100" inputmode="numeric"')}${input('hltb', 'Time to beat (h)', e.hltb, 'type="number" min="0" step="any" inputmode="decimal"')}</div>${input('art_url', 'Art link', e.art_url, 'type="url" placeholder="https://…"')}`;
-  show(`${bar(adding ? 'Add a game' : 'Edit', 'Cancel')}<form class="body" id="entry" data-id="${id ?? ''}" data-precision="${e.precision}" novalidate>
+  show(`${adding ? '<div class="bar trio"><button data-close>Cancel</button><h3 id="sheet-title">Add a game</h3><button class="primary" form="entry">Log it</button><p class="err" id="form-error" role="alert"></p></div>' : bar('Edit', 'Cancel')}<form class="body" id="entry" data-id="${id ?? ''}" data-precision="${e.precision}" novalidate>
   ${input('title', 'Game', e.title, `required maxlength="200" autocomplete="off"`)}${adding ? '<div id="found" class="found"></div><div id="linked"></div>' : ''}
   <fieldset><legend>Status</legend>${radio('status', [['playing', 'Playing'], ['finished', 'Finished'], ['bounced', 'Bounced'], ['ongoing', 'Ongoing'], ...(e.status === 'played' ? [['played', 'Played']] : []), ['backlog', 'Backlog']], e.status)}<p class="soft small" style="margin-top:6px">Ongoing is for live games with no real ending.</p></fieldset>
   <fieldset><legend>Platform</legend>${radio('platform', PLATFORMS.map(p => [p, p]), e.platform)}</fieldset>
@@ -382,7 +405,7 @@ function form(id, preset = {}) {
   ${input('price', 'Price paid', e.price, 'type="number" min="0" step="any" inputmode="decimal" placeholder="Leave blank if free or Game Pass"')}
   <fieldset><legend>Extras</legend><div class="picks">${box('gamepass', 'Game Pass', e.gamepass)}${box('completed', '100%', e.completed)}${box('replay', 'Replay', e.replay)}${box('owned', 'Owned', e.owned)}</div></fieldset>
   <label class="field">Notes<textarea name="notes" id="i-notes">${esc(e.notes)}</textarea></label>${adding ? '' : more}
-  ${adding ? '' : `<button type="button" class="plain danger" data-act="delete">${e.status === 'backlog' ? 'Remove from backlog' : 'Delete this entry'}</button>`}<div class="savebar"><p class="err" id="form-error" role="alert"></p><button class="primary">${adding ? 'Log it' : 'Save'}</button></div></form>`);
+  ${adding ? '' : `<button type="button" class="plain danger" data-act="delete">${e.status === 'backlog' ? 'Remove from backlog' : 'Delete this entry'}</button><div class="savebar"><p class="err" id="form-error" role="alert"></p><button class="primary">Save</button></div>`}</form>`, adding && matchMedia('(max-width:699px)').matches);
   statusFields();
 }
 const localGet = k => { try { return localStorage.getItem(`gl-${k}`); } catch { return null; } };
@@ -413,7 +436,7 @@ function statusFields(changed) {
   if (changed && s !== 'finished' && s !== 'ongoing' && f.dataset.id === '') f.finished.value = '';
 }
 async function submit(f) {
-  const id = f.dataset.id ? +f.dataset.id : null, v = Object.fromEntries(new FormData(f)), button = $('button.primary', f), error = $('#form-error');
+  const id = f.dataset.id ? +f.dataset.id : null, v = Object.fromEntries(new FormData(f)), button = $('button.primary', sheet), error = $('#form-error');
   const n = k => (v[k] === '' || v[k] == null ? null : Number(v[k]));
   const e = { title: v.title.trim(), status: v.status, platform: v.platform ?? null, started: v.started || null, finished: v.finished || null, rating: n('rating'), hours: n('hours'), price: n('price'), notes: v.notes };
   for (const k of ['gamepass', 'completed', 'replay', 'owned']) e[k] = k in v ? 1 : 0;
@@ -502,11 +525,11 @@ async function fillAll() {
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button'); if (!t) return;
   const d = t.dataset, id = +(t.closest('[data-id]')?.dataset.id || 0);
-  if (d.tab) { if (d.tab === state.tab) scrollTo({ top: 0, behavior: 'smooth' }); else openTab(d.tab); }
+  if (d.tab) { const adding = docked(); if (adding) closeAdd(true); if (d.tab === state.tab) { if (!adding) scrollTo({ top: 0, behavior: 'smooth' }); } else openTab(d.tab); }
   else if (t.id === 'add') addGame(t);
   else if (d.open) detail(+d.open);
   else if (d.match) matchSheet(+d.match);
-  else if ('close' in d) sheet.close();
+  else if ('close' in d) { if (docked()) closeAdd(); else sheet.close(); }
   else if ('status' in d) { state.status = d.status; for (const b of $$('[data-status]')) b.setAttribute('aria-pressed', b === t); $('#results').innerHTML = results(); }
   else if (d.year) { state.year = d.year; if (state.tab === 'home') draw(); else openTab('home'); }
   else if (d.sort) { state.sort = d.sort; for (const b of $$('[data-sort]')) b.setAttribute('aria-pressed', b === t); $('#results').innerHTML = results(); }
@@ -621,7 +644,7 @@ function openTab(tab, keepHash) {
 }
 /* The strip behind the clock and battery: blue while the shelf is up there, the page's own colour otherwise. */
 function paintTop() {
-  const hero = $('.hero'), blue = !!hero && hero.getBoundingClientRect().bottom > 4, root = document.documentElement;
+  const hero = $('.hero'), blue = !!hero && !sheet.open && hero.getBoundingClientRect().bottom > 4, root = document.documentElement;
   if (root.dataset.top === (blue ? 'blue' : 'page')) return;
   root.dataset.top = blue ? 'blue' : 'page';
   $('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
