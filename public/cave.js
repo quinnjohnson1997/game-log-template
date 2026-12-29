@@ -339,11 +339,11 @@ const KINDS = {
   pad: ['Controller', (g, m, a) => { const p = new T.Group(); p.position.set(0, 0.17, 0.02); p.rotation.x = 0.95; p.add(box(0.17, 0.045, 0.095, m, 0, 0, 0, 0.02)); for (const s of [-1, 1]) { const h = new T.Mesh(new T.SphereGeometry(0.036, 20, 16), m); h.scale.set(0.95, 0.75, 1.9); h.position.set(s * 0.082, -0.006, 0.035); h.rotation.y = s * 0.3; h.castShadow = true; p.add(h, tube(0.014, 0.012, 0.018, dark, s * 0.036, 0.028, 0.024)); } p.add(tube(0.017, 0.017, 0.006, dark, -0.062, 0.024, -0.014)); for (const [x, z] of [[0, 0.012], [0, -0.012], [0.012, 0], [-0.012, 0]]) p.add(tube(0.0055, 0.0055, 0.006, a, 0.062 + x, 0.025, -0.014 + z)); g.add(p, box(0.05, 0.13, 0.02, dark, 0, 0.075, -0.02, 0.006), box(0.14, 0.018, 0.12, dark, 0, 0.009, 0, 0.006)); }],
 };
 KINDS.photo = ['Photo of mine', null];
-/* 3D models made by other people, listed with their credits in models/models.json. */
+/* 3D models made by other people, listed with their credits in models/models.json. Your own go in models/mine, with a list beside them. */
 let models = []; const loaded = new Map(), modelOf = id => models.find(m => m.id === id), AXIS = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], '-x': [-1, 0, 0], '-z': [0, 0, -1] };
 /** A model turned to face the room, centred, and one unit high with its feet on the floor. */
 function loadModel(id) {
-  if (!loaded.has(id)) loaded.set(id, new T.GLTFLoader().loadAsync(`/models/${id}.glb`).then(({ scene: s }) => {
+  if (!loaded.has(id)) loaded.set(id, new T.GLTFLoader().loadAsync(`/models/${modelOf(id).mine ? 'mine/' : ''}${id}.glb`).then(({ scene: s }) => {
     const m = modelOf(id), turned = new T.Group(), out = new T.Group(); turned.add(s); turned.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(...m.axes.map(a => new T.Vector3(...AXIS[a])))).invert(); out.add(turned); out.updateMatrixWorld(true);
     const b = new T.Box3().setFromObject(out), c = b.getCenter(new T.Vector3()), d = b.getSize(new T.Vector3()); turned.position.set(-c.x, -b.min.y, -c.z); const whole = new T.Group(); whole.add(out); out.scale.setScalar(1 / d.y); whole.userData.wide = d.x / d.y;
     whole.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; for (const x of [o.material].flat()) { x.metalness = Math.min(x.metalness ?? 0, 0.35); x.userData.shared = true; if (m.for === 'wall') { x.emissive = x.color.clone(); x.emissiveIntensity = 0.45; } } }); return whole;
@@ -579,7 +579,7 @@ function starter() {
 const fits = r => r && SORTS[r.sort] && THEMES[r.theme] && typeof r.sign === 'string' && r.consoles && r.posters && r.cutouts;
 (async () => {
   try {
-    const [log, cave, list] = await Promise.all([api('entries'), api('cave'), fetch('/models/models.json').then(r => (r.ok ? r.json() : [])).catch(() => []), document.fonts?.load('800 40px Archivo').catch(() => {})]);
+    const [log, cave, list] = await Promise.all([api('entries'), api('cave'), Promise.all(['', 'mine/'].map(d => fetch(`/models/${d}models.json`).then(r => (r.ok ? r.json() : [])).then(l => l.map(m => ({ ...m, mine: !!d }))).catch(() => []))).then(([shared, mine]) => [...shared.filter(m => !mine.some(o => o.id === m.id)), ...mine]), document.fonts?.load('800 40px Archivo').catch(() => {})]);
     games = log.entries; patches = cave.spines ?? {}; const first = starter(); room = fits(cave.room) ? cave.room : first; models = list; for (const m of models) if (m.for === 'console') KINDS[`model-${m.id}`] = [m.name, null]; moveIn(); size(); sorts(); drawTheme(); drawWood(); drawSeats(); buildGames(); fillShelves(true); drawConsoles(); drawTv(); drawPosters(); drawCutouts();
     $('#dock').hidden = false; $('#wait').classList.add('off'); if (!calm) { cam.yaw = 1.5; } last = performance.now(); requestAnimationFrame(frame); setTimeout(dyeSpines, 2500); setTimeout(() => hint('Drag to look around. Tap a bookcase to walk up to it.'), 900);
   } catch (e) { console.error(e); $('#wait').textContent = e.message || 'The room couldn’t open.'; }

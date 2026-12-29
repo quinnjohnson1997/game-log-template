@@ -88,7 +88,7 @@ If your copy is from before the notice existed, do **Turn on updates**, then the
 
 They run new code from whoever shared the app with you, in your app, without asking first, so only turn them on if you
 trust them. Changes you made to the app's files are replaced, apart from `wrangler.jsonc` and 3D models you added in
-`public/models`. To stop updates, delete `.github/workflows/update.yml`.
+`public/models/mine`. To stop updates, delete `.github/workflows/update.yml`.
 
 ## Weekly backup (optional)
 
@@ -119,8 +119,8 @@ This replaces everything in the log. Without backups set up, Stats still has a C
 
 ## Your own 3D consoles (optional)
 
-The cave comes with ten console designs made for it. To add real ones, find `.glb` models you're allowed to use, for
-example on [Sketchfab](https://sketchfab.com), ideally under 1.5 MB each. Put them in `public/models` in your copy, with
+The cave comes with six real consoles and a wall sign, plus ten designs made for it. To add more, find `.glb` models you're allowed to use, for
+example on [Sketchfab](https://sketchfab.com), ideally under 1.5 MB each. Put them in `public/models/mine` in your copy, with
 a `models.json` beside them:
 
 ```json
@@ -135,6 +135,21 @@ a `models.json` beside them:
 - Use `"for": "wall"` for a sign that hangs in place of a poster.
 - Creators are credited in the app, under Customize, then Room.
 - In `wrangler.jsonc`, `run_worker_first` should read `["/api/*", "/models/*"]`, so only you can open the files.
+
+## 3D model credits
+
+The models in `public/models` come from Sketchfab, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They were
+changed to load faster and fit the room, and the Switch OLED's backdrop was removed. Keep these credits if you pass them on.
+
+- [PlayStation 5](https://sketchfab.com/3d-models/playstation-5-d95c5ed0b73e4fdc8a982409a495f3a8) by MG990
+- [XBOX SERIES X](https://sketchfab.com/3d-models/xbox-series-x-29460c063c7b4046aea8be633f90210e) by Abdurhman Aljakthami
+- [Nintendo Switch 2 Realistic 3D Model](https://sketchfab.com/3d-models/nintendo-switch-2-realistic-3d-model-03e83c4832fc4cdcacb7724937509908) by NAIT Studio
+- [Nintendo Switch OLED](https://sketchfab.com/3d-models/nintendo-switch-oled-3299b52fe2cc49c39af81cf4be0a45a7) by Reece.Parkin
+- [Steam Deck console](https://sketchfab.com/3d-models/steam-deck-console-46e0c05675a7442dbe73f261436e6819) by wallmasterr
+- [Xbox Elite Controller](https://sketchfab.com/3d-models/xbox-elite-controller-32aad0ff25f7446b8afe649ea3cc9e43) by Rusfort
+- [Xbox Logo](https://sketchfab.com/3d-models/xbox-logo-6fedd757c2fe47b2850df4ab6e110670) by Anthony Yanez
+
+Console names, designs and logos belong to Sony, Microsoft, Nintendo and Valve. This project isn't connected to them.
 
 ## Changing things
 
