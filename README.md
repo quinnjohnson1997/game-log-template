@@ -35,6 +35,21 @@ You need free accounts at [GitHub](https://github.com/signup), [Cloudflare](http
 
 **Then put it on your phone:** open the address in Safari, tap Share, then Add to Home Screen.
 
+### Turn on updates
+
+Do this once, or your copy stays as it is today. Cloudflare's button can't set it up for you.
+
+1. Open **your own copy** on GitHub, not the page you were sent, and find this section there.
+2. Tap [**Add the updater**](../../new/main?filename=.github/workflows/update.yml&value=name%3A%20Update%20Game%20Log%0Aon%3A%0A%20%20schedule%3A%0A%20%20%20%20-%20cron%3A%20%2723%209%20%2A%20%2A%20%2A%27%0A%20%20workflow_dispatch%3A%0Apermissions%3A%0A%20%20contents%3A%20write%0Ajobs%3A%0A%20%20update%3A%0A%20%20%20%20runs-on%3A%20ubuntu-latest%0A%20%20%20%20steps%3A%0A%20%20%20%20%20%20-%20uses%3A%20actions%2Fcheckout%40v6%0A%20%20%20%20%20%20-%20uses%3A%20actions%2Fsetup-node%40v6%0A%20%20%20%20%20%20%20%20with%3A%0A%20%20%20%20%20%20%20%20%20%20node-version%3A%2024%0A%20%20%20%20%20%20-%20run%3A%20%7C%0A%20%20%20%20%20%20%20%20%20%20git%20fetch%20--depth%201%20https%3A%2F%2Fgithub.com%2Fquinnjohnson1997%2Fgame-log-template%20main%0A%20%20%20%20%20%20%20%20%20%20git%20show%20FETCH_HEAD%3Ascripts%2Fupdate.sh%20%3E%20%22%24RUNNER_TEMP%2Fupdate.sh%22%0A%20%20%20%20%20%20%20%20%20%20bash%20%22%24RUNNER_TEMP%2Fupdate.sh%22%0A). It opens a new file with everything filled in.
+3. Tap **Commit changes**.
+
+New versions then arrive by themselves, about once a day. To get one right away, open **Actions** in your copy, choose
+**Update Game Log**, then **Run workflow**.
+
+This runs new code from whoever shared the app with you, in your app, without asking first, so only turn it on if you
+trust them. Your games, password and keys stay in your own Cloudflare account and `wrangler.jsonc` is left alone, but any
+changes you made to the app's other files are replaced. To stop updates, delete `.github/workflows/update.yml`.
+
 ### If something's off
 
 - **"No password on the server yet"**: `APP_PASSWORD` hasn't reached the app. Check its name and publish again.
@@ -55,7 +70,6 @@ This replaces everything in the log. Without backups set up, Stats still has a C
 
 ## Good to know
 
-- **Updates** don't arrive by themselves. Your copy only changes when you change it.
 - A game belongs to the year it was **started**, even if you finish it later.
 - A game is in your backlog or your library, never both. Logging a backlog game moves it over.
 - **Art** comes from Steam's banner when Steam sells the game, otherwise from RAWG with the title printed on top.
