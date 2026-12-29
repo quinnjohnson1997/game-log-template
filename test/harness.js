@@ -45,6 +45,7 @@ globalThis.fetch = async (input, init) => {
   if (u.hostname === 'api.igdb.com') {
     if (init.headers.authorization !== 'Bearer tok') return new Response('', { status: 401 });
     if (net.igdbDown) return new Response('', { status: 500 });
+    if (net.igdbBad && init.body.includes(net.igdbBad)) return new Response('', { status: 400 });
     if (u.pathname.endsWith('/games')) return Response.json([{ id: 7, name: 'Hades', first_release_date: 1600300800 }, { id: 8, name: 'Hades II', first_release_date: 1758758400 }]);
     return Response.json(/game_id = 8;/.test(init.body) ? [{ id: 1, hastily: 79200, normally: 126000 }] : []);
   }

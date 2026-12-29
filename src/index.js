@@ -124,7 +124,7 @@ async function fillInBackground(env, hourly) {
     ({ results } = await env.DB.prepare("SELECT * FROM entries WHERE match_state != 'pending' AND art_pass = 0 ORDER BY checked_at, id LIMIT ?").bind(batch).all());
     work = upgradeArt;
   }
-  if (!results.length) { await fillTimes(env); return; }
+  await fillTimes(env, results.length ? 3 : 8); // fewer when there's other work this minute
   let down = 0;
   for (const entry of results.map(row)) {
     try { await work(env, entry); down = 0; }
@@ -180,6 +180,7 @@ async function api(req, env) {
     const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
     return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), prices: await prices(env), backup: await backupStatus(env) });
   }
+  if (path === '/api/times' && method === 'POST') { const found = await fillTimes(env, 4, 350); return json({ found, beat: await beatStatus(env) }); }
   if (path === '/api/backup' && method === 'POST') {
     if (!hasBackup(env)) throw new Bad('Backups aren’t set up yet.');
     return json(await runBackup(env));

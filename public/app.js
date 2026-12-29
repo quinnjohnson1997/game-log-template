@@ -270,7 +270,7 @@ function lookupPanel(pending, review) {
   const done = state.entries.length - pending;
   return `${pending ? `<progress max="${state.entries.length}" value="${done}"></progress><p>${done} of ${state.entries.length} games looked up. This runs by itself, even with the app closed.</p>` : '<p>Every game has been looked up. New ones are done as you add them, and gaps are rechecked every two weeks.</p>'}
   ${review.length ? `<p>${review.length} to check. These are best guesses, or games with no close match:</p><ul class="list">${review.slice(0, 40).map(e => `<li><button class="plain" style="text-align:start" data-match="${e.id}">${esc(e.title)}</button></li>`).join('')}</ul>` : ''}
-  ${state.beat?.on ? (state.beat.error ? `<p class="err">Times to beat: ${esc(state.beat.error)}</p>` : state.beat.left ? `<p>Times to beat: ${plural(state.beat.left, 'game')} still to look up.</p>` : '') : ''}
+  ${state.beat?.on ? (state.beat.error ? `<p class="err">Times to beat: ${esc(state.beat.error)}</p>` : state.beat.left ? `<p id="beat">Times to beat: ${plural(state.beat.left, 'game')} still to look up. Not every game has one.</p>` : '') : ''}
   ${state.rawg ? '' : '<p class="soft small">Only Steam is connected, so Switch and PlayStation exclusives will be missing. Add a RAWG key to cover them.</p>'}`;
 }
 /** Light up the tab and slide the pill to it. */
@@ -287,7 +287,7 @@ function draw() {
   $('#view').innerHTML = { home: homeScreen, library: libraryScreen, backlog: backlogScreen, stats: statsScreen }[state.tab]();
   document.body.dataset.tab = state.tab;
   const y = reviewYear(); $('#tabs [data-tab=stats]').classList.toggle('news', !!y && !reviewSeen(y));
-  if (state.tab === 'home') setUpShelf();
+  if (state.tab === 'home') setUpShelf(); else if (state.tab === 'stats') fillTimes();
   paintTop();
 }
 function loginScreen(error = '') {
@@ -501,6 +501,18 @@ function refresh(e) {
   const left = state.entries.filter(x => x.match_state === 'pending').length, note = $('#filling'), panel = $('#lookups');
   if (note) { note.textContent = fillText(left); note.hidden = !left; }
   if (panel) panel.innerHTML = `<h3>Art, genre and Metacritic lookups</h3>${lookupPanel(left, state.entries.filter(x => x.match_state === 'review'))}`;
+}
+/** While Stats is open, look times up from here too, so the count moves as you watch. */
+async function fillTimes() {
+  if (state.timing || api.preview || !state.beat?.on || !state.beat.left) return; state.timing = true;
+  try {
+    while (state.entries && state.tab === 'stats' && !document.hidden && state.beat.left) {
+      const r = await live.call('times', 'POST', {}); state.beat = r.beat;
+      for (const [id, hours] of Object.entries(r.found)) { const e = find(+id); if (e && e.hltb == null) e.hltb = hours; }
+      const panel = $('#lookups'); if (panel) panel.innerHTML = `<h3>Art, genre and Metacritic lookups</h3>${lookupPanel(state.entries.filter(x => x.match_state === 'pending').length, state.entries.filter(x => x.match_state === 'review'))}`;
+      if (state.beat.error) break;
+    }
+  } catch {} finally { state.timing = false; }
 }
 async function fillAll() {
   if (state.fill || api.preview) return;

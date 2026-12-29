@@ -10,19 +10,25 @@ export async function beatStatus(env) {
   const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM entries WHERE ${TODO}`).first();
   return { on: true, left: n, error: (await env.DB.prepare("SELECT value FROM settings WHERE key = 'beat-error'").first())?.value || null };
 }
-export async function fillTimes(env, pause = 500) {
-  if (!hasIgdb(env)) return;
-  const { results } = await env.DB.prepare(`SELECT * FROM entries WHERE ${TODO} ORDER BY status = 'backlog' DESC, COALESCE(started, finished) DESC, id LIMIT 8`).all();
+/** Looks up the next few and returns the times found, by entry id. */
+export async function fillTimes(env, most = 8, pause = 500) {
+  const got = {}; if (!hasIgdb(env)) return got;
+  const { results } = await env.DB.prepare(`SELECT * FROM entries WHERE ${TODO} ORDER BY status = 'backlog' DESC, COALESCE(started, finished) DESC, id LIMIT ?`).bind(most).all();
   for (const e of results) {
-    let hours;
+    let hours = null;
     try { hours = await timeToBeat(env, e.lookup || e.title, e.released ?? playedBy(e)); }
-    catch (err) { // keep its place in line and say why
+    catch (err) {
       console.error('time to beat failed', e.title, err?.message);
-      return note(env, 'beat-error', /id\.twitch\.tv answered 4|api\.igdb\.com answered 40[13]/.test(err?.message) ? 'Twitch didn’t accept the keys. Check the Client ID and Secret in Cloudflare.' : 'IGDB isn’t answering. The app keeps trying.');
+      if (!/answered (400|404)/.test(err?.message) || /twitch/.test(err.message)) { // the service, not the game: keep its place in line and say why
+        await note(env, 'beat-error', /id\.twitch\.tv answered 4|api\.igdb\.com answered 40[13]/.test(err?.message) ? 'Twitch didn’t accept the keys. Check the Client ID and Secret in Cloudflare.' : `IGDB isn’t answering (${String(err?.message).slice(0, 80)}). The app keeps trying.`);
+        return got;
+      } // otherwise IGDB can't read this one's name: move on
     }
+    if (hours) got[e.id] = hours;
     if (hours) await env.DB.prepare("UPDATE entries SET hltb = ?, updated_at = datetime('now') WHERE id = ? AND hltb IS NULL").bind(hours, e.id).run();
     await note(env, `beat-${e.id}`, hours ? 'found' : 'none');
     await new Promise(r => setTimeout(r, pause)); // IGDB allows four requests a second
   }
   if (results.length) await env.DB.prepare("DELETE FROM settings WHERE key = 'beat-error'").run();
+  return got;
 }
