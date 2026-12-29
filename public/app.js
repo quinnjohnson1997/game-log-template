@@ -272,7 +272,7 @@ function lookupPanel(pending, review) {
 function markTab() {
   const bar = $('#tabs'), all = [...bar.querySelectorAll('button')], first = bar.hidden;
   bar.hidden = false;
-  for (const b of all) if (b.dataset.tab === state.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  for (const b of all) if (b.dataset.tab === state.tab && !$('#add').classList.contains('go')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   const pill = $('.pill', bar); if (first) pill.style.transition = 'none'; // arrive in place, don't slide in
   pill.style.setProperty('--at', all.findIndex(b => b.dataset.tab === state.tab));
   if (first) { pill.offsetWidth; pill.style.transition = ''; }
@@ -368,30 +368,26 @@ const radio = (name, list, value) => `<div class="picks">${list.map(([v, l]) => 
 const box = (name, label, on) => `<label><input type="checkbox" name="${name}" ${on ? 'checked' : ''}>${label}</label>`;
 const input = (name, label, value, attrs) => `<label class="field">${label}<input name="${name}" id="i-${name}" value="${esc(value)}" ${attrs}></label>`;
 /** The + turns into a controller while the form slides up behind the menu. No keyboard until a field is tapped.
-    Leaving by the menu keeps a half-filled form for next time. Cancel throws it away. */
-let draft = null;
+    Leaving by the menu cancels. */
 function addGame(button) {
   if (sheet.matches('.rise, .drop')) return; // still moving
-  if (docked()) return closeAdd(true);
-  const kept = draft; draft = null;
+  if (docked()) return closeAdd();
   if (!still()) sheet.classList.add('rise');
   form(null);
-  if (kept) { sheet.replaceChildren(...kept.nodes); ({ found, picked } = kept); }
-  if (docked()) button.classList.add('go');
+  if (docked()) { button.classList.add('go'); markTab(); }
 }
-function closeAdd(keep) {
+function closeAdd() {
   if (sheet.classList.contains('drop')) return;
-  draft = keep && $('#i-title')?.value.trim() ? { nodes: [...sheet.childNodes], found, picked } : null;
-  $('#add').classList.remove('go'); sheet.classList.remove('rise');
+  $('#add').classList.remove('go'); sheet.classList.remove('rise'); markTab();
   if (still()) return sheet.close();
   sheet.classList.add('drop'); setTimeout(() => { if (docked()) sheet.close(); }, 240);
 }
 sheet.addEventListener('animationend', e => { if (e.target === sheet) sheet.classList.remove('rise'); });
 sheet.addEventListener('close', () => {
   if (docked()) return;
-  sheet.classList.remove('rise', 'drop', 'dock'); $('#add').classList.remove('go'); $('#view').inert = false; paintTop();
+  sheet.classList.remove('rise', 'drop', 'dock'); $('#add').classList.remove('go'); $('#view').inert = false; if (state.entries) markTab(); paintTop();
 });
-addEventListener('keydown', e => { if (e.key === 'Escape' && docked()) closeAdd(true); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && docked()) closeAdd(); });
 function form(id, preset = {}) {
   const adding = id == null, e = { status: state.tab === 'backlog' ? 'backlog' : 'playing', started: today(), platform: localGet('platform')?.replace(/^PS$/, 'PlayStation').replace(/^Switch$/, 'Nintendo Switch') ?? 'Xbox', genres: [], owned: 1, precision: 'day', ...(adding ? {} : find(id)), ...preset };
   found = []; picked = null; ++searchRun;
@@ -525,7 +521,7 @@ async function fillAll() {
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button'); if (!t) return;
   const d = t.dataset, id = +(t.closest('[data-id]')?.dataset.id || 0);
-  if (d.tab) { const adding = docked(); if (adding) closeAdd(true); if (d.tab === state.tab) { if (!adding) scrollTo({ top: 0, behavior: 'smooth' }); } else openTab(d.tab); }
+  if (d.tab) { const adding = docked(); if (adding) closeAdd(); if (d.tab === state.tab) { if (!adding) scrollTo({ top: 0, behavior: 'smooth' }); } else openTab(d.tab); }
   else if (t.id === 'add') addGame(t);
   else if (d.open) detail(+d.open);
   else if (d.match) matchSheet(+d.match);
