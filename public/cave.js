@@ -444,6 +444,8 @@ function tap(x, y) {
 }
 /** The game nearest a tap that landed on the shelf around it. */
 const close = (wall, u, y) => { let best = -1, least = 0.09; spots.forEach((s, i) => { if (!s.on || s.at.wall !== wall || y < s.at.y - 0.06 || y > s.at.y + TALL + 0.06) return; const d = Math.abs(s.at.u - u); if (d < least) { least = d; best = i; } }); return best; };
+/** Hide every button for a clean look at the room. You can still walk around and pick up games. */
+const bare = on => { document.body.classList.toggle('bare', on); $('#bare').setAttribute('aria-label', on ? 'Show the buttons' : 'Hide the buttons'); $('#bare').setAttribute('aria-pressed', on); };
 const viewOf = (kind, i) => {
   if (kind === 'consoles') { const [x, y] = CONSOLE_AT[i]; return { x, y: y + 0.3, z: -D2 + 1.55, yaw: 0, pitch: -0.12 }; }
   if (kind === 'posters') { const [x, y, z, r, w] = POSTER_AT[i], d = w > 1 ? 2.6 : 2; return { x: x + Math.sin(r) * d, y, z: z + Math.cos(r) * d, yaw: r, pitch: 0 }; }
@@ -471,7 +473,8 @@ canvas.addEventListener('wheel', ev => { ev.preventDefault(); if (mode === 'shel
 const keys = new Set(); addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()));
 addEventListener('keydown', ev => {
   if (/INPUT/.test(ev.target.tagName)) return; const k = ev.key.toLowerCase(); keys.add(k); wake();
-  if (k === 'escape') { if (held) letGo(); else if (editing) customize(false); else if (mode !== 'free') toRoom(); }
+  if (k === 'h' && !editing) bare(!document.body.classList.contains('bare'));
+  if (k === 'escape') { if (document.body.classList.contains('bare')) bare(false); else if (held) letGo(); else if (editing) customize(false); else if (mode !== 'free') toRoom(); }
   if (mode === 'shelf' && k === 'arrowright') hop(1); if (mode === 'shelf' && k === 'arrowleft') hop(-1);
 });
 
@@ -549,7 +552,7 @@ async function upload(file) {
 document.addEventListener('click', ev => {
   const a = ev.target.closest('#top a'); if (a && mode !== 'free') { ev.preventDefault(); toRoom(); return; }
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (b.id === 'customize') customize(true); else if (b.id === 'prev') hop(-1); else if (b.id === 'next') hop(1); else if (b.id === 'where') hop(0);
+  if (b.id === 'bare') bare(!document.body.classList.contains('bare')); else if (b.id === 'customize') customize(true); else if (b.id === 'prev') hop(-1); else if (b.id === 'next') hop(1); else if (b.id === 'where') hop(0);
   else if (d.sort) { if (d.sort === room.sort) return; letGo(true); room.sort = d.sort; keep(); sorts(); fillShelves(); if (mode === 'shelf') setTimeout(() => plates[0] && mode === 'shelf' && toShelf(plates[0].wall, plates[0].u + 0.3, plates[0].y + 0.15, undefined, 0), 500); }
   else if (d.do === 'back') letGo(); else if (d.do === 'flip') { held.turn += Math.PI; wake(900); } else if (d.do === 'done') customize(false); else if (d.do === 'spots') openTab(editing.tab);
   else if (d.do === 'remove') { set(editing.tab, editing.slot, null); openTab(editing.tab); }

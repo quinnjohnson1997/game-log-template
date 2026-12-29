@@ -1,10 +1,10 @@
 {
-  "version": 4,
+  "version": 5,
   "news": [
     "3D game cave: walk around a room with your games on the shelves (open it from Library)",
     "Six real consoles for the shelves, and an Xbox wall sign",
     "Real cover art on the cases",
     "Pick the bookcases, couch, rug and posters",
-    "A short reel of your log, at the bottom of Stats"
+    "Hide the buttons in the cave for a clean view"
   ]
 }
