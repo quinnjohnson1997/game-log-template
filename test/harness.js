@@ -35,7 +35,7 @@ globalThis.fetch = async (input, init) => {
   if (u.hostname === 'pics.test') return new Response('x', { headers: { 'content-type': u.pathname.endsWith('.svg') ? 'image/svg+xml' : 'image/jpeg' } });
   if (u.pathname === '/IStoreBrowseService/GetItems/v1/') {
     const asked = JSON.parse(u.searchParams.get('input_json')), { appid } = asked.ids[0];
-    if (!asked.data_request.include_assets) return Response.json({ response: { store_items: asked.ids.map(({ appid }) => ({ appid, success: 1, ...{ 1145350: { best_purchase_option: { final_price_in_cents: '2339', original_price_in_cents: '3899', discount_pct: 40 } }, 1693980: { best_purchase_option: { final_price_in_cents: '7999' } }, 570: { is_free: true } }[appid] })) } });
+    if (!asked.data_request.include_assets) return Response.json({ response: { store_items: asked.ids.map(({ appid }) => ({ appid, success: 1, ...{ 1145350: { best_purchase_option: { final_price_in_cents: '2339', formatted_final_price: 'C$ 23.39', original_price_in_cents: '3899', discount_pct: 40 } }, 1693980: { best_purchase_option: { final_price_in_cents: '7999', formatted_final_price: 'C$ 79.99' } }, 570: { is_free: true }, 47780: { best_purchase_option: { final_price_in_cents: '1999', formatted_final_price: '$19.99' } } }[appid] })) } });
     return Response.json({ response: { store_items: [{ appid, success: 1, assets: { asset_url_format: `steam/apps/${appid}/\${FILENAME}?t=1`, main_capsule: 'abc/capsule_616x353.jpg' } }] } });
   }
   if (u.pathname === '/api/games') return Response.json({ results: RAWG.filter(g => words(u.searchParams.get('search')).some(w => g.name.toLowerCase().includes(w))) });
