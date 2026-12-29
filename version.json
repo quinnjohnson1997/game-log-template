@@ -1,10 +1,10 @@
 {
-  "version": 9,
+  "version": 10,
   "news": [
+    "The reel now covers everything, from the backlog to the game cave (bottom of Stats)",
     "Recent: games out in the last three months, next to Release radar in Backlog",
     "Release radar: see what's coming in the next year and add it to your backlog (open it from Backlog)",
     "Backlog games you don't own yet keep their price, so cost per hour works",
-    "Missing times to beat are tried again each month",
-    "Pick my next game: a few questions, one pick from your backlog"
+    "Missing times to beat are tried again each month"
   ]
 }
