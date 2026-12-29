@@ -144,7 +144,7 @@ test('the background job works through the list, fills blanks and rechecks gaps'
   for (let i = 0; i < 5; i++) await tick(env);
   assert.equal((await all("SELECT id FROM entries WHERE match_state = 'pending'")).length, 0);
   const [hades] = await all("SELECT * FROM entries WHERE title = 'Hades 2'"); assert.equal(hades.metacritic, 94); assert.equal(hades.rating, rating); assert.ok(hades.art_url);
-  net.calls.length = 0; await tick(env); assert.equal(net.calls.length, 0); // nothing left, nothing asked
+  net.calls.length = 0; await tick(env); assert.equal(net.calls.filter(u => !u.includes('wikipedia')).length, 0); // nothing left, nothing asked
   await env.DB.prepare("UPDATE entries SET checked_at = '2026-01-01', metacritic = NULL WHERE title = 'Hades 2'").run();
   await tick(env); assert.equal((await all("SELECT metacritic FROM entries WHERE title = 'Hades 2'"))[0].metacritic, null);
   await tick(env, '2026-12-29T05:00:00Z'); assert.equal((await all("SELECT metacritic FROM entries WHERE title = 'Hades 2'"))[0].metacritic, 94);
@@ -158,7 +158,7 @@ test('art with the title in it wins, screenshots get swapped once, and pasted li
   await tick(env);
   assert.match((await one(steam)).art_url, /1693980.*capsule_616x353/); assert.match((await one(first)).art_url, /17470/);
   assert.equal((await one(steam)).metacritic, 50); assert.equal((await one(mine)).art_url, 'https://me.test/a.png'); assert.equal((await one(none)).art_url, shot);
-  net.calls.length = 0; await tick(env); assert.equal(net.calls.length, 0);
+  net.calls.length = 0; await tick(env); assert.equal(net.calls.filter(u => !u.includes('wikipedia')).length, 0);
 });
 test('an outage in the background keeps games in the queue', async () => {
   const env = makeEnv({ RAWG_KEY: 'k' }), total = await seed(env); net.down = true; try { await tick(env); } finally { net.down = false; }
@@ -178,7 +178,7 @@ test('missing times to beat are filled in the background once each, and yours ar
   net.igdbBad = 'Zzyzx'; const now = (await c.call('times', 'POST', {})).data; net.igdbBad = null; assert.deepEqual(now, { found: { [hades]: 22 }, beat: { on: true, left: 0, error: null } }); // one unreadable name doesn't hold up the rest
   const { entries, beat } = (await c.call('entries')).data, of = id => entries.find(e => e.id === id).hltb;
   assert.deepEqual([of(hades), of(mine), of(none)], [22, 5, null]); assert.deepEqual([beat.left, beat.error], [0, null]);
-  net.calls.length = 0; await tick(env, '2026-12-29T05:04:00Z'); assert.equal(net.calls.length, 0);
+  net.calls.length = 0; await tick(env, '2026-12-29T05:04:00Z'); assert.equal(net.calls.filter(u => !u.includes('wikipedia')).length, 0);
 });
 test('backlog games get Steam’s regular price, never the sale price, and what you paid is not touched', async () => {
   const c = await client(), { env } = c; await c.signIn(); const ids = [];
@@ -223,4 +223,21 @@ test('cases get an upright cover: Steam first, IGDB for console games when it is
 test('the 3D models are only served to someone signed in', async () => {
   const c = await client({ ASSETS: { fetch: async () => new Response('model') } }), ask = cookie => worker.fetch(new Request('https://log.test/models/ps5.glb', { headers: { cookie } }), c.env);
   assert.equal((await ask('')).status, 401); const cookie = (await c.signIn()).headers.get('set-cookie').split(';')[0]; assert.equal((await ask(cookie)).status, 200);
+});
+test('Metacritic scores in every shape Wikipedia writes them', async () => {
+  const { readScores, pickScore } = await import('../src/scores.js');
+  assert.deepEqual(readScores(' (PC) 83/100<ref name="a">{{cite web|title=x 99/100}}</ref><br />(PS5) 83/100<ref name="b" /><br>(XSXS) 82/100'), { PC: 83, PS5: 83, XSXS: 82 });
+  assert.deepEqual(readScores("'''PC:''' 85/100 PS4: 82/100 PC (Ultimate Edition): 84/100 NS: 72/100"), { PC: 85, PS4: 82, NS: 72 }); assert.deepEqual(readScores('76/100'), { '': 76 }); assert.deepEqual(readScores('8/10, 4.5/5'), {});
+  const s = { PC: 83, PS5: 84, XSXS: 82 }; assert.deepEqual([pickScore(s, 'Xbox'), pickScore(s, 'PlayStation'), pickScore(s, 'Nintendo Switch'), pickScore({ NS: 90 }, null), pickScore({}, 'PC')], [82, 84, 83, 90, null]);
+});
+test('missing scores come from Wikipedia, for the right game and console, and yours are left alone', async () => {
+  const box = (year, mc) => `{{Infobox video game\n| title = x\n| released = {{ubl|24 September ${year}}}\n| genre = y\n}}\n== Reception ==\n{{Video game reviews\n| MC = ${mc}\n| IGN = 9/10\n}}`;
+  net.wiki = { 'Control Resonant': { text: box(2026, '(PC) 83/100<br />(XSXS) 82/100') }, 'Dead Space (2008 video game)': { text: box(2008, '88/100') }, 'Dead Space (2023 video game)': { text: box(2023, 'PC: 87/100') }, 'Metroid Dread': { text: '{{Infobox video game\n| released = October 8, 2021\n}}\n{{Video game reviews\n| IGN = 9/10\n}}', html: '<td><a href="/wiki/Metacritic">Metacritic</a></td><td>88/100<sup>[1]</sup></td></tr>' } };
+  const c = await client(), { env } = c; await c.signIn(); await env.DB.prepare('UPDATE entries SET metacritic = 1').run(); const ids = {};
+  for (const [title, released, platform, metacritic] of [['Control Resonant', '2026-09-23', 'Xbox'], ['Dead Space', '2023-01-27', 'PC'], ['Metroid: Dread', '2021-10-08', 'Nintendo Switch'], ['Nobody Wrote This', '2025-01-01', 'PC'], ['Not Out Yet', '2099-01-01', 'PC'], ['Mine', '2020-01-01', 'PC', 55]]) {
+    const { id } = (await c.call('entries', 'POST', { title, status: 'finished', platform, started: '2026-10-01', metacritic })).data; ids[title] = id; await env.DB.prepare("UPDATE entries SET released = ?, match_state = 'matched', art_pass = 1 WHERE id = ?").bind(released, id).run();
+  }
+  let r = { left: 1 }; for (let i = 0; i < 4 && r.left; i++) r = (await c.call('scores', 'POST', {})).data; assert.equal(r.left, 0);
+  const { entries } = (await c.call('entries')).data, of = t => entries.find(e => e.id === ids[t]).metacritic; net.wiki = null;
+  assert.deepEqual([of('Control Resonant'), of('Dead Space'), of('Metroid: Dread'), of('Nobody Wrote This'), of('Not Out Yet'), of('Mine')], [82, 87, 88, null, null, 55]);
 });

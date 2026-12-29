@@ -1,10 +1,9 @@
 {
-  "version": 5,
+  "version": 6,
   "news": [
-    "3D game cave: walk around a room with your games on the shelves (open it from Library)",
-    "Six real consoles for the shelves, and an Xbox wall sign",
-    "Real cover art on the cases",
-    "Pick the bookcases, couch, rug and posters",
+    "Pick my next game: a few questions, one pick from your backlog",
+    "Missing Metacritic scores fill in, mostly for games since 2022",
+    "3D game cave with real consoles (open it from Library)",
     "Hide the buttons in the cave for a clean view"
   ]
 }

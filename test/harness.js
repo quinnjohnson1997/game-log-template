@@ -35,6 +35,10 @@ globalThis.fetch = async (input, init) => {
   }
   if (u.hostname === 'raw.githubusercontent.com') return net.latest ? Response.json(net.latest) : new Response('', { status: 404 });
   if (/library_600x900_2x\.jpg$/.test(u.pathname) || u.hostname === 'images.igdb.com') return new Response('x', { headers: { 'content-type': 'image/jpeg' } });
+  if (u.hostname === 'en.wikipedia.org') { // the parts of Wikipedia's API used for scores
+    const q = u.searchParams, page = net.wiki?.[q.get('page')]; if (q.get('list') === 'search') return Response.json({ query: { search: Object.keys(net.wiki ?? {}).filter(t => words(t).some(w => q.get('srsearch').toLowerCase().includes(w))).map(title => ({ title })) } });
+    return Response.json(page ? { parse: q.get('prop') === 'text' ? { text: page.html ?? '' } : { wikitext: page.text ?? '' } } : { error: {} });
+  }
   if (u.hostname === 'pics.test') return new Response('x', { headers: { 'content-type': u.pathname.endsWith('.svg') ? 'image/svg+xml' : 'image/jpeg' } });
   if (u.pathname === '/IStoreBrowseService/GetItems/v1/') {
     const asked = JSON.parse(u.searchParams.get('input_json')), { appid } = asked.ids[0];

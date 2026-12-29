@@ -109,7 +109,7 @@ This replaces everything in the log. Without backups set up, Stats still has a C
 - **Art** comes from Steam's banner when Steam sells the game, otherwise from RAWG with the title printed on top.
   A link you paste yourself is never replaced.
 - **Wrong game?** on a game's page fixes a bad match. Games that neither site lists can be added in `src/extras.js`.
-- Scores are Metacritic critic scores, by way of RAWG and Steam. Steam's lookup is unofficial and could change.
+- Scores are Metacritic critic scores, by way of RAWG and Steam, then Wikipedia for games those two don't have. Steam's lookup is unofficial and could change.
 - The **3D cave** opens from Library. The first visit loads the art for your whole library, so use Wi-Fi. Everything in
   the room can be changed under Customize.
 - **The reel** at the bottom of Stats plays a short promo with your own games in it. Screen-record it to share.

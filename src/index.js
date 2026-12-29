@@ -1,6 +1,7 @@
 import { checkForUpdate, startUpdate, updateStatus, version } from './update.js';
 import { coverLink, readPicture, readRoom, readSpines, savePicture, saveRoom, saveSpines } from './cave.js';
 import { beatStatus, fillTimes } from './beat.js';
+import { fillScores, scoresLeft } from './scores.js';
 import { fillPrices, prices } from './prices.js';
 import { login, logoutCookie, signedIn } from './auth.js';
 import { extraById } from './extras.js';
@@ -127,7 +128,8 @@ async function fillInBackground(env, hourly) {
     ({ results } = await env.DB.prepare("SELECT * FROM entries WHERE match_state != 'pending' AND art_pass = 0 ORDER BY checked_at, id LIMIT ?").bind(batch).all());
     work = upgradeArt;
   }
-  await fillTimes(env, results.length ? 3 : 8); // fewer when there's other work this minute
+  await fillScores(env, results.length ? 1 : 4);
+  await fillTimes(env, results.length ? 3 : 5); // fewer when there's other work this minute
   let down = 0;
   for (const entry of results.map(row)) {
     try { await work(env, entry); down = 0; }
@@ -181,10 +183,11 @@ async function api(req, env) {
 
   if (path === '/api/entries' && method === 'GET') {
     const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
-    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), prices: await prices(env), update: await updateStatus(env), backup: await backupStatus(env) });
+    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), scoresLeft: await scoresLeft(env), prices: await prices(env), update: await updateStatus(env), backup: await backupStatus(env) });
   }
   if (path === '/api/version' && method === 'GET') return json({ version });
   if (path === '/api/update' && method === 'POST') { const wrong = await startUpdate(env); if (wrong) throw new Bad(wrong, 502); return json({ ok: true }); }
+  if (path === '/api/scores' && method === 'POST') return json({ found: await fillScores(env, 3), left: await scoresLeft(env) });
   if (path === '/api/times' && method === 'POST') { const found = await fillTimes(env, 4, 350); return json({ found, beat: await beatStatus(env) }); }
   if (path === '/api/backup' && method === 'POST') {
     if (!hasBackup(env)) throw new Bad('Backups aren’t set up yet.');

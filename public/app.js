@@ -97,7 +97,7 @@ const inBoth = () => state.entries.filter(e => e.status === 'backlog' && playedB
 const history = e => `${label(e)}${when(e) ? `, ${e.precision === 'day' && monthOf(e) ? `${MONTHS[monthOf(e) - 1]} ${when(e).slice(0, 4)}` : nice(when(e), e.precision)}` : ''}`;
 
 /* ---------- Screens ---------- */
-const credit = () => `<footer>Game details from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a>${state.beat?.on ? ', ' : ' and '}<a href="https://store.steampowered.com" target="_blank" rel="noopener">Steam</a>${state.beat?.on ? ' and <a href="https://www.igdb.com" target="_blank" rel="noopener">IGDB</a>' : ''}. Scores by <a href="https://www.metacritic.com" target="_blank" rel="noopener">Metacritic</a>.</footer>`;
+const credit = () => `<footer>Game details from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a>, <a href="https://store.steampowered.com" target="_blank" rel="noopener">Steam</a>${state.beat?.on ? ', <a href="https://www.igdb.com" target="_blank" rel="noopener">IGDB</a>' : ''} and <a href="https://en.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>. Scores by <a href="https://www.metacritic.com" target="_blank" rel="noopener">Metacritic</a>.</footer>`;
 const hits = e => !state.q || `${e.title} ${e.notes ?? ''}`.toLowerCase().includes(state.q.toLowerCase());
 const logged = () => state.entries.filter(e => e.status !== 'backlog');
 const allGenres = list => [...new Set(list.flatMap(e => e.genres))].sort();
@@ -175,8 +175,53 @@ function libraryScreen() {
   <div class="row">${['', 'playing', 'ongoing', 'finished', 'bounced', 'played'].map(s => `<button data-status="${s}" aria-pressed="${s === state.status}">${s ? LABEL[s] : 'All'}</button>`).join('')}</div>
   <div id="results">${results()}</div>${credit()}`;
 }
+/* ---------- Pick my next game ----------
+   Four quick questions, then the best match in the backlog and why. Runs entirely on this page. */
+let quiz = null;
+const usual = () => sum(rated(logged()), e => e.rating) / (rated(logged()).length || 1);
+/** How much better or worse than usual you rate each genre, pulled toward zero when there are few to go on. */
+function tastes() {
+  const mid = usual(), t = {}; for (const e of rated(logged())) for (const g of e.genres) (t[g] ??= []).push(e.rating);
+  return Object.fromEntries(Object.entries(t).map(([g, l]) => { const mean = sum(l, x => x) / l.length; return [g, { mean, n: l.length, lift: (mean - mid) * (l.length / (l.length + 4)) }]; }));
+}
+const waiting = () => state.entries.filter(e => e.status === 'backlog' && !playedBefore(e).length);
+function questions() {
+  const count = Object.entries(tally(waiting(), e => e.genres)).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([g]) => [g, g]), owned = waiting().filter(e => e.owned).length;
+  return [
+    ['time', 'How much time do you have?', [['short', 'Under 10 hours'], ['medium', '10 to 25 hours'], ['long', 'Over 25 hours'], ['any', 'Doesn’t matter']]],
+    ['genre', 'What are you in the mood for?', [...count, ['any', 'Surprise me']]],
+    ...(owned && owned < waiting().length ? [['own', 'Does it have to be one you own?', [['yes', 'Only what I own'], ['no', 'I’d buy something']]]] : []),
+    ['want', 'What matters most?', [['score', 'Great reviews'], ['taste', 'Like my favourites'], ['value', 'Good value'], ['old', 'It’s waited long enough']]],
+  ];
+}
+const inTime = { short: h => h < 10, medium: h => h >= 10 && h <= 25, long: h => h > 25 };
+/** Best first, each with its reasons. When nothing fits every answer, the least important ones are let go, and `loose` says which. */
+function recommend(a) {
+  const all = waiting(), t = tastes(), mid = usual(), loose = [], tests = { own: e => a.own !== 'yes' || e.owned, time: e => !inTime[a.time] || (e.hltb && inTime[a.time](e.hltb)), genre: e => !a.genre || a.genre === 'any' || e.genres.includes(a.genre) };
+  let on = ['own', 'genre', 'time'], list = all.filter(e => on.every(k => tests[k](e)));
+  for (const drop of ['time', 'genre', 'own']) { if (list.length) break; on = on.filter(k => k !== drop); loose.push(drop); list = all.filter(e => on.every(k => tests[k](e))); }
+  const lift = e => (e.genres.length ? sum(e.genres, g => t[g]?.lift ?? 0) / e.genres.length : 0), oldest = [...all].sort((x, y) => x.id - y.id), wait = e => 1 - oldest.indexOf(e) / Math.max(1, oldest.length - 1), part = { score: e => ((e.metacritic ?? 68) - 70) / 5, taste: e => lift(e) * 4, value: e => (perHour(e) == null ? -1 : 4 - Math.min(perHour(e), 6)), old: e => wait(e) * 4 };
+  const weigh = e => part.score(e) * 0.5 + part.taste(e) * 0.5 + (e.owned ? 0.6 : 0) + (part[a.want]?.(e) ?? 0) * 1.6;
+  const loved = rated(logged()).filter(e => e.rating >= Math.max(8, mid + 0.5));
+  const kin = e => loved.map(l => ({ l, same: e.genres.filter(g => l.genres.includes(g)) })).filter(k => k.same.length >= Math.min(2, e.genres.length) && k.same.length).sort((x, y) => y.same.length / y.l.genres.length - x.same.length / x.l.genres.length || y.same.length - x.same.length || y.l.rating - x.l.rating)[0];
+  const why = e => {
+    const best = e.genres.filter(g => t[g]?.n >= 3 && t[g].mean > mid + 0.15).sort((x, y) => t[y].mean - t[x].mean)[0], r = { time: e.hltb && `About ${e.hltb} h to beat${inTime[a.time]?.(e.hltb) ? ', right in your range' : ''}`, taste: (k => (k ? `The same mix of ${k.same.slice(0, 2).join(' and ')} as ${k.l.title}, which you gave ${/^8/.test(k.l.rating) ? 'an' : 'a'} ${k.l.rating}` : best && `You rate ${best} games ${t[best].mean.toFixed(1)} on average. Your usual is ${mid.toFixed(1)}`))(kin(e)), score: e.metacritic && `${e.metacritic} on Metacritic`, value: perHour(e) != null && (perHour(e) === 0 ? 'It’s free' : `${rate(e)}${e.price == null ? ' at Steam’s full price' : ''}`), own: e.owned && 'You already own it', old: wait(e) > 0.7 && 'It’s been in your backlog longer than most' };
+    return [...new Set([a.want, 'time', 'taste', 'score', 'own', 'value', 'old'])].map(k => r[k]).filter(Boolean).slice(0, 4);
+  };
+  return { loose, list: list.map(e => ({ e, n: weigh(e) })).sort((x, y) => y.n - x.n || x.e.title.localeCompare(y.e.title)).map(({ e }) => ({ e, why: why(e) })) };
+}
+function askNext() {
+  const all = questions(), i = quiz.step, q = all[i]; if (!q) return showPick();
+  show(`${bar('Pick my next game')}<div class="body quiz"><div class="dots" role="img" aria-label="Question ${i + 1} of ${all.length}">${all.map((_, n) => `<i class="${n <= i ? 'on' : ''}"></i>`).join('')}</div><h2>${q[1]}</h2><div class="answers">${q[2].map(([v, l]) => `<button data-answer="${esc(v)}" aria-pressed="${quiz.a[q[0]] === v}">${esc(l)}</button>`).join('')}</div>${i ? '<button class="plain" data-act="quiz-back">Back</button>' : ''}</div>`);
+}
+function showPick() {
+  quiz.found ??= recommend(quiz.a); const { list, loose } = quiz.found, top = list[quiz.at % list.length], next = [1, 2].map(n => list[(quiz.at + n) % list.length]).filter((x, n, l) => x && x !== top && l.indexOf(x) === n), said = { time: 'length', genre: 'genre', own: 'owning it already' };
+  show(`${bar('Play this next')}<div class="body quiz" data-id="${top.e.id}">${cover(top.e)}<h2>${esc(top.e.title)}</h2>${loose.length ? `<p class="soft">Nothing in your backlog fit every answer, so I let go of ${loose.map(k => said[k]).join(' and ')}.</p>` : ''}<ul class="why">${top.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
+    <div class="row wrap"><button class="primary" data-act="start">Start playing</button><button data-open="${top.e.id}">See details</button>${list.length > 1 ? '<button data-act="quiz-next">Show me another</button>' : ''}</div>
+    ${next.length ? `<div><h3>Also a good fit</h3><div class="grid two-up">${next.map(x => backTile(x.e)).join('')}</div></div>` : ''}<button class="plain" data-act="quiz">Start over</button></div>`);
+}
 function backlogScreen() {
-  return `<div class="top"><h1>Backlog</h1><button id="owned" aria-pressed="${state.owned}">Owned only</button></div>
+  return `<div class="top"><h1>Backlog</h1><button id="owned" aria-pressed="${state.owned}">Owned only</button></div>${waiting().length > 1 ? '<button class="pick-next" data-act="quiz"><b>Pick my next game</b><span>A few quick questions, one recommendation</span></button>' : ''}
   <input id="q" type="search" placeholder="Search ${state.entries.filter(e => e.status === 'backlog').length} games" aria-label="Search the backlog" value="${esc(state.q)}">
   <div class="row">${[['mc', 'Top rated'], ['new', 'Newest'], ['beat', 'Shortest'], ['value', 'Cost per hour'], ['title', 'A to Z']].map(([v, l]) => `<button data-sort="${v}" aria-pressed="${v === state.sort}">${l}</button>`).join('')}</div>
   ${(both => (both.length ? `<section class="panel tidy"><h3>${both.length} ${both.length === 1 ? 'game is' : 'games are'} already in your library</h3><ul>${both.map(e => `<li>${esc(e.title)} <span class="soft">${history(playedBefore(e)[0])}</span></li>`).join('')}</ul><button class="primary" data-act="tidy">Remove ${both.length === 1 ? 'it' : `all ${both.length}`} from backlog</button><p class="soft small">Your library entries stay. This can’t be undone.</p></section>` : ''))(inBoth())}<div id="results">${results()}</div>${credit()}`;
@@ -284,7 +329,7 @@ function lookupPanel(pending, review) {
   const done = state.entries.length - pending;
   return `${pending ? `<progress max="${state.entries.length}" value="${done}"></progress><p>${done} of ${state.entries.length} games looked up. This runs by itself, even with the app closed.</p>` : '<p>Every game has been looked up. New ones are done as you add them, and gaps are rechecked every two weeks.</p>'}
   ${review.length ? `<p>${review.length} to check. These are best guesses, or games with no close match:</p><ul class="list">${review.slice(0, 40).map(e => `<li><button class="plain" style="text-align:start" data-match="${e.id}">${esc(e.title)}</button></li>`).join('')}</ul>` : ''}
-  ${state.beat?.on ? (state.beat.error ? `<p class="err">Times to beat: ${esc(state.beat.error)}</p>` : state.beat.left ? `<p id="beat">Times to beat: ${plural(state.beat.left, 'game')} still to look up. Not every game has one.</p>` : '') : ''}
+  ${state.scoresLeft ? `<p>Metacritic scores: ${plural(state.scoresLeft, 'game')} without one, being checked against Wikipedia. Not every game has one.</p>` : ''}${state.beat?.on ? (state.beat.error ? `<p class="err">Times to beat: ${esc(state.beat.error)}</p>` : state.beat.left ? `<p id="beat">Times to beat: ${plural(state.beat.left, 'game')} still to look up. Not every game has one.</p>` : '') : ''}
   ${state.rawg ? '' : '<p class="soft small">Only Steam is connected, so Switch and PlayStation exclusives will be missing. Add a RAWG key to cover them.</p>'}`;
 }
 /** Light up the tab and slide the pill to it. */
@@ -301,7 +346,7 @@ function draw() {
   $('#view').innerHTML = { home: homeScreen, library: libraryScreen, backlog: backlogScreen, stats: statsScreen }[state.tab]();
   document.body.dataset.tab = state.tab;
   const y = reviewYear(); $('#tabs [data-tab=stats]').classList.toggle('news', !!y && !reviewSeen(y));
-  if (state.tab === 'home') setUpShelf(); else if (state.tab === 'stats') fillTimes();
+  if (state.tab === 'home') setUpShelf(); else if (state.tab === 'stats') { fillTimes(); fillScores(); }
   paintTop();
 }
 function loginScreen(error = '') {
@@ -529,6 +574,18 @@ function refresh(e) {
   if (note) { note.textContent = fillText(left); note.hidden = !left; }
   if (panel) panel.innerHTML = `<h3>Art, genre and Metacritic lookups</h3>${lookupPanel(left, state.entries.filter(x => x.match_state === 'review'))}`;
 }
+/** The same for missing scores. */
+async function fillScores() {
+  if (state.scoring || api.preview || !state.scoresLeft) return; state.scoring = true;
+  try {
+    while (state.entries && state.tab === 'stats' && !document.hidden && state.scoresLeft) {
+      const was = state.scoresLeft, r = await live.call('scores', 'POST', {}); state.scoresLeft = r.left;
+      for (const [id, n] of Object.entries(r.found)) { const e = find(+id); if (e && e.metacritic == null) e.metacritic = n; }
+      drawLookups(); if (r.left >= was) break;
+    }
+  } catch {} finally { state.scoring = false; }
+}
+const drawLookups = () => { const panel = $('#lookups'); if (panel) panel.innerHTML = `<h3>Art, genre and Metacritic lookups</h3>${lookupPanel(state.entries.filter(x => x.match_state === 'pending').length, state.entries.filter(x => x.match_state === 'review'))}`; };
 /** While Stats is open, look times up from here too, so the count moves as you watch. */
 async function fillTimes() {
   if (state.timing || api.preview || !state.beat?.on || !state.beat.left) return; state.timing = true;
@@ -536,8 +593,7 @@ async function fillTimes() {
     while (state.entries && state.tab === 'stats' && !document.hidden && state.beat.left) {
       const r = await live.call('times', 'POST', {}); state.beat = r.beat;
       for (const [id, hours] of Object.entries(r.found)) { const e = find(+id); if (e && e.hltb == null) e.hltb = hours; }
-      const panel = $('#lookups'); if (panel) panel.innerHTML = `<h3>Art, genre and Metacritic lookups</h3>${lookupPanel(state.entries.filter(x => x.match_state === 'pending').length, state.entries.filter(x => x.match_state === 'review'))}`;
-      if (state.beat.error) break;
+      drawLookups(); if (state.beat.error) break;
     }
   } catch {} finally { state.timing = false; }
 }
@@ -584,6 +640,10 @@ document.addEventListener('click', async ev => {
     if ($('#matcher')) { const g = picked; await lookUp(id, g); } else { drawFound(''); drawLink(); suggestPrice(); }
   }
   else if (d.act === 'update') updateNow(t);
+  else if (d.act === 'quiz') { quiz = { step: 0, at: 0, a: {} }; askNext(); }
+  else if (d.answer) { quiz.a[questions()[quiz.step][0]] = d.answer; quiz.step++; askNext(); }
+  else if (d.act === 'quiz-back') { quiz.step--; askNext(); }
+  else if (d.act === 'quiz-next') { quiz.at++; showPick(); }
   else if (d.act === 'edit') form(id);
   else if (d.act === 'match') matchSheet(id);
   else if (d.act === 'none') { t.disabled = true; try { const e = put((await api.match(id, { none: true })).entry); refresh(e); detail(id); toast('Cleared. Add your own art under Edit.'); } catch (e) { toast(e.message); t.disabled = false; } }
@@ -821,7 +881,7 @@ async function drawCard(f) {
 }
 
 async function start() {
-  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.prices = r.prices ?? {}; state.update = r.update; draw(); const g = +new URLSearchParams(location.search).get('game'); if (g) { window.history.replaceState(null, '', `/${location.hash}`); if (find(g)) detail(g); } fillAll(); setTimeout(warmUp, 400); } // ?game=12 comes from the 3D cave
+  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.scoresLeft = r.scoresLeft ?? 0; state.prices = r.prices ?? {}; state.update = r.update; draw(); const g = +new URLSearchParams(location.search).get('game'); if (g) { window.history.replaceState(null, '', `/${location.hash}`); if (find(g)) detail(g); } fillAll(); setTimeout(warmUp, 400); } // ?game=12 comes from the 3D cave
   catch (e) { if (!$('#login')) $('#view').innerHTML = `<p class="wait">${esc(e.message)}</p>`; }
 }
 start();

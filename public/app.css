@@ -185,3 +185,9 @@ body::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--bg
 .grab{position:relative;display:flex;justify-content:space-between;align-items:center;min-height:62px;padding:18px 18px 4px;touch-action:none;cursor:grab;flex:none}.grab i{position:absolute;top:8px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:var(--soft);opacity:.55}
 .groups{overflow-y:auto;overscroll-behavior:contain;padding:4px 18px 18px;display:grid;gap:20px}.groups .picks button{border-radius:22px;font-weight:500;background:none;transition:background .16s,color .16s}.groups .picks [aria-pressed=true]{background:var(--ink)}
 .foot{padding:12px 18px calc(72px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none}.foot button{width:100%;min-height:50px}
+
+/* Pick my next game */
+.pick-next{display:grid;gap:2px;width:100%;margin-bottom:14px;padding:14px 16px;border:0;border-radius:12px;background:var(--brand);color:#fff;text-align:start}.pick-next b{font-size:18px;font-weight:800;font-stretch:108%}.pick-next span{font-weight:500}
+.quiz{display:grid;gap:18px}.quiz h2{font-size:26px}.dots{display:flex;gap:6px}.dots i{flex:1;height:5px;border-radius:3px;background:var(--line)}.dots .on{background:var(--bar)}
+.answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.answers button{min-height:60px;font-size:17px;border-radius:12px}.answers [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.why{margin:0;padding-inline-start:20px;display:grid;gap:6px;font-size:17px}.row.wrap{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;overflow:visible}.two-up{margin-top:12px;grid-template-columns:1fr 1fr!important}
