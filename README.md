@@ -1,0 +1,72 @@
+# Game Log
+
+A game log you host yourself, for free. Type a game and it's logged, then the art, genre and Metacritic score fill in.
+You get a shelf of this year's games, a searchable library, a backlog, stats, and a year in review every December.
+
+Your copy is yours alone: your own address, password and database. Nobody else can see it, including whoever shared this.
+
+## Set it up
+
+You need free accounts at [GitHub](https://github.com/signup), [Cloudflare](https://dash.cloudflare.com/sign-up) and
+[RAWG](https://rawg.io/signup). Allow about 20 minutes. It can all be done on a phone.
+
+**First, get a RAWG key** at [rawg.io/apidocs](https://rawg.io/apidocs). It finds art and scores. Treat it like a password.
+
+### The quick way
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/quinnjohnson1997/game-log-template)
+
+1. Tap the button above.
+2. Sign in to Cloudflare and connect GitHub when it asks. It makes your own copy of the code and your database.
+3. For `APP_PASSWORD`, make up a long password. For `RAWG_KEY`, paste your key.
+4. Deploy. Your address ends in `.workers.dev`.
+
+### By hand
+
+1. **Copy the code.** Open [GitHub's importer](https://github.com/new/import), paste `https://github.com/quinnjohnson1997/game-log-template`,
+   name it `game-log` and make it private.
+2. **Make a database.** In Cloudflare: Storage & databases, D1, Create. Name it `game-log` and copy its ID.
+3. **Add the ID.** In your GitHub copy, edit `wrangler.jsonc`, replace `paste-your-database-id-here`, and commit.
+4. **Connect it.** In Cloudflare: Workers & Pages, Create application, GitHub, then pick your copy. Name it `game-log`,
+   leave the build command empty and use `npx wrangler deploy` as the deploy command.
+5. **Add your password and key** as secrets called `APP_PASSWORD` and `RAWG_KEY`, in the Worker's settings under
+   Variables and Secrets. If you can only find them under Build, that works too, but publish again afterwards.
+6. Open your address and sign in.
+
+**Then put it on your phone:** open the address in Safari, tap Share, then Add to Home Screen.
+
+### If something's off
+
+- **"No password on the server yet"**: `APP_PASSWORD` hasn't reached the app. Check its name and publish again.
+- **The build fails**: check the database ID in `wrangler.jsonc`.
+- **Stats says "Only Steam is connected"**: the app doesn't have `RAWG_KEY`.
+
+## Weekly backup (optional)
+
+1. Create an empty private GitHub repository called `game-log-backup`.
+2. Make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for that repository only, with
+   Contents set to Read and write.
+3. In `wrangler.jsonc`, set `BACKUP_REPO` to `your-github-name/game-log-backup`.
+4. Add the token as a secret called `BACKUP_TOKEN` and publish again.
+
+Stats then shows the last backup and a **Back up now** button. To restore one:
+`node scripts/restore.mjs game-log.json > restore.sql`, then `npx wrangler d1 execute game-log --remote --file restore.sql`.
+This replaces everything in the log. Without backups set up, Stats still has a CSV download.
+
+## Good to know
+
+- **Updates** don't arrive by themselves. Your copy only changes when you change it.
+- A game belongs to the year it was **started**, even if you finish it later.
+- A game is in your backlog or your library, never both. Logging a backlog game moves it over.
+- **Art** comes from Steam's banner when Steam sells the game, otherwise from RAWG with the title printed on top.
+  A link you paste yourself is never replaced.
+- **Wrong game?** on a game's page fixes a bad match. Games that neither site lists can be added in `src/extras.js`.
+- Scores are Metacritic critic scores, by way of RAWG and Steam. Steam's lookup is unofficial and could change.
+- RAWG's free plan is for non-commercial use and asks for the credit link at the bottom of each screen. Please leave it there.
+- Time to beat is optional. It needs a free [Twitch developer](https://dev.twitch.tv/console/apps/create) app, saved as
+  `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`.
+
+## Changing things
+
+`public/` is the app, `src/` is the server, `migrations/schema.sql` is the database layout. `npm test` runs the checks.
+To try it on a computer, put `APP_PASSWORD="anything"` in a file called `.dev.vars` and run `npm install`, then `npm run dev`.

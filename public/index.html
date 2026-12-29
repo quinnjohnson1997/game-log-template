@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Game log</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f56d8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Game Log">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="view"><p class="wait">Opening your log…</p></main>
+<nav id="tabs" hidden aria-label="Main">
+  <i class="pill" aria-hidden="true"></i>
+  <button data-tab="home" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v13M8.500 6v11M13 4v13M16.500 5.500l3 11.200M2.500 20h19"/></svg></button>
+  <button data-tab="library" aria-label="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="4" width="7" height="6.500" rx="1"/><rect x="13.500" y="4" width="7" height="6.500" rx="1"/><rect x="3.500" y="13.500" width="7" height="6.500" rx="1"/><rect x="13.500" y="13.500" width="7" height="6.500" rx="1"/></svg></button>
+  <button id="add" aria-label="Add a game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button data-tab="backlog" aria-label="Backlog"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-solid d="M6 3.500h12v17l-6-4.500-6 4.500z"/></svg></button>
+  <button data-tab="stats" aria-label="Stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg></button>
+</nav>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<dialog id="filter" aria-labelledby="filter-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

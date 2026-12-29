@@ -1,0 +1,172 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { forgetSetup, makeEnv, net, repo, seed, tick, worker } from './harness.js';
+import { toSql } from '../scripts/restore.mjs';
+import { similarity, CONFIDENT } from '../src/match.js';
+
+async function client(extra) {
+  const env = makeEnv(extra); let cookie = '';
+  const call = async (path, method = 'GET', body, headers = {}) => {
+    const r = await worker.fetch(new Request(`https://log.test/api/${path}`, { method, headers: { cookie, ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body && JSON.stringify(body) }), env);
+    return { status: r.status, headers: r.headers, data: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text() };
+  };
+  const signIn = async () => { const r = await call('login', 'POST', { password: 'test-pass' }); cookie = r.headers.get('set-cookie').split(';')[0]; return r; };
+  return { call, signIn, setCookie: c => { cookie = c; } };
+}
+
+test('nothing is readable or writable without the password', async () => {
+  const c = await client();
+  for (const [p, m, b] of [['entries', 'GET'], ['export', 'GET'], ['search?q=hades', 'GET'], ['entries', 'POST', { title: 'x', status: 'playing' }], ['entries/1', 'DELETE'], ['entries/1', 'PATCH', {}]]) assert.equal((await c.call(p, m, b)).status, 401, p);
+  c.setCookie(`gl=${Date.now() + 1e9}.${'0'.repeat(64)}`); assert.equal((await c.call('entries')).status, 401);
+  const r = await c.signIn(); assert.match(r.headers.get('set-cookie'), /HttpOnly; SameSite=Lax.*Secure/);
+  assert.equal((await c.call('entries')).status, 200);
+});
+test('password guesses are limited, and a server with no password stays shut', async () => {
+  const c = await client();
+  for (let i = 0; i < 8; i++) assert.equal((await c.call('login', 'POST', { password: 'no' })).status, 401);
+  assert.equal((await c.call('login', 'POST', { password: 'test-pass' })).status, 429);
+  assert.equal((await (await client({ APP_PASSWORD: '' })).call('login', 'POST', { password: '' })).status, 503);
+});
+test('a stray space around the saved or typed password does not lock you out', async () => {
+  const c = await client({ APP_PASSWORD: ' test-pass\n' });
+  assert.equal((await c.call('login', 'POST', { password: 'test-pass ' })).status, 200);
+  assert.equal((await c.call('login', 'POST', { password: 'Test-pass' })).status, 401);
+  assert.equal((await (await client({ APP_PASSWORD: '  ' })).call('login', 'POST', { password: '' })).status, 503);
+});
+test('a new log starts empty', async () => {
+  const c = await client(); await c.signIn(); assert.deepEqual((await c.call('entries')).data.entries, []);
+  assert.equal((await c.call('export')).status, 200);
+});
+test('add a game: logged first, then art, genre and Metacritic', async () => {
+  const c = await client(); await c.signIn();
+  const e = (await c.call('entries', 'POST', { title: 'hades 2', status: 'playing', started: '2026-12-28', rating: 9 })).data;
+  assert.equal(e.metacritic, null);
+  const r = (await c.call(`entries/${e.id}/match`, 'POST', {})).data.entry;
+  assert.equal(r.metacritic, 94); assert.deepEqual(r.genres, ['Action', 'RPG']); assert.match(r.art_url, /1145350.*capsule_616x353/); assert.equal(r.rating, 9); assert.equal(r.released, '2025-09-25');
+});
+test('unsure matches ask instead of guessing', async () => {
+  const c = await client(); await c.signIn();
+  const e = (await c.call('entries', 'POST', { title: 'Dead Space 4', status: 'backlog' })).data;
+  const r = (await c.call(`entries/${e.id}/match`, 'POST', {})).data;
+  assert.equal(r.entry.match_state, 'review'); assert.equal(r.entry.art_url, null); assert.ok(r.candidates.length);
+  assert.equal((await c.call(`entries/${e.id}/match`, 'POST', { steam_id: 1693980 })).data.entry.metacritic, 87);
+});
+test('console exclusives come from RAWG when its key is set', async () => {
+  const c = await client({ RAWG_KEY: 'k' }); await c.signIn();
+  const e = (await c.call('entries', 'POST', { title: 'Metroid: Dread', status: 'playing' })).data;
+  const r = (await c.call(`entries/${e.id}/match`, 'POST', {})).data.entry;
+  assert.equal(r.metacritic, 88); assert.equal(r.rawg_id, 1);
+});
+test('lookups never overwrite what you typed or imported', async () => {
+  const c = await client(); await c.signIn();
+  const e = (await c.call('entries', 'POST', { title: 'Hades II', status: 'finished', genres: ['Mine'], art_url: 'https://me.test/a.png', notes: 'n' })).data;
+  const r = (await c.call(`entries/${e.id}/match`, 'POST', {})).data.entry;
+  assert.deepEqual(r.genres, ['Mine']); assert.equal(r.art_url, 'https://me.test/a.png'); assert.equal(r.notes, 'n'); assert.equal(r.metacritic, 94);
+});
+test('a game missing from the databases is never quietly given a sibling’s art, and "None of these" sticks', async () => {
+  const env = { RAWG_KEY: 'k' }, c = await client(env); await c.signIn();
+  const e = (await c.call('entries', 'POST', { title: 'Picross S Zenith', status: 'playing', rating: 8, notes: 'n' })).data;
+  const r = (await c.call(`entries/${e.id}/match`, 'POST', {})).data;
+  assert.equal(r.entry.match_state, 'review'); assert.ok(r.candidates.length);
+  const n = (await c.call(`entries/${e.id}/match`, 'POST', { none: true })).data.entry;
+  assert.deepEqual([n.match_state, n.art_url, n.metacritic, n.rawg_id, n.released, n.genres, n.rating, n.notes], ['matched', null, null, null, null, [], 8, 'n']);
+  const again = (await c.call(`entries/${e.id}/match`, 'POST', {})).data.entry; assert.equal(again.art_url, null); assert.equal(again.metacritic, null); assert.equal(again.match_state, 'matched');
+});
+test('games added by hand are searchable', async () => {
+  const env = { RAWG_KEY: 'k' }, c = await client(env); await c.signIn();
+  for (const [q, name] of [['picross s climax', 'Picross S Climax'], ['Picross Capcom Classics', 'Picross S Capcom Classics Edition']]) assert.equal((await c.call(`search?q=${encodeURIComponent(q)}`)).data.results[0].name, name);
+  const e = (await c.call('entries', 'POST', { title: 'picross capcom classics', status: 'playing' })).data, r = (await c.call(`entries/${e.id}/match`, 'POST', {})).data.entry;
+  assert.equal(r.match_state, 'matched'); assert.match(r.art_url, /nintendo/); assert.deepEqual(r.genres, ['Puzzle']); assert.equal(r.metacritic, null);
+  const o = (await c.call('entries', 'POST', { title: 'Other', status: 'playing' })).data; assert.match((await c.call(`entries/${o.id}/match`, 'POST', { extra: 'picross-s-climax' })).data.entry.art_url, /75795/);
+});
+test('an outage leaves the entry saved and ready to retry', async () => {
+  const c = await client(); await c.signIn(); net.down = true;
+  try {
+    const e = (await c.call('entries', 'POST', { title: 'Hades II', status: 'playing' })).data;
+    assert.equal((await c.call(`entries/${e.id}/match`, 'POST', {})).status, 502);
+    assert.equal((await c.call('entries')).data.entries.find(x => x.id === e.id).match_state, 'pending');
+  } finally { net.down = false; }
+});
+test('PS and Switch are spelled out', async () => {
+  const c = await client(); await c.signIn();
+  assert.equal((await c.call('entries', 'POST', { title: 'x', status: 'playing', platform: 'PS' })).data.platform, 'PlayStation');
+  assert.equal((await c.call('entries', 'POST', { title: 'y', status: 'playing', platform: 'Switch' })).data.platform, 'Nintendo Switch');
+});
+test('art is served from our own address, signed in only, pictures only', async () => {
+  const c = await client(); assert.equal((await c.call('entries/1/art')).status, 401); await c.signIn();
+  const add = async art_url => (await c.call('entries', 'POST', { title: 'x', status: 'playing', art_url })).data.id;
+  const ok = await c.call(`entries/${await add('https://pics.test/a.jpg')}/art`); assert.equal(ok.status, 200); assert.equal(ok.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await c.call(`entries/${await add('https://pics.test/a.svg')}/art`)).status, 404); assert.equal((await c.call(`entries/${await add(null)}/art`)).status, 404);
+});
+test('the weekly backup saves, skips when unchanged, reports trouble, and can rebuild the log', async () => {
+  const keys = { BACKUP_REPO: 'me/backup', BACKUP_TOKEN: 'good' }, env = makeEnv({ ...keys }), one = async sql => env.DB.prepare(sql).first(), half = '2026-12-29T05:30:00Z';
+  net.saves = 0; await seed(env); assert.equal(net.saves, 0);
+  await env.DB.prepare("UPDATE entries SET notes = 'it''s “great”; é 🎮' WHERE id = 1").run();
+  await tick(env, half); assert.equal(net.saves, 2);
+  const before = (await env.DB.prepare('SELECT * FROM entries ORDER BY id').all()).results.map(r => ({ ...r }));
+  await tick(env, half); assert.equal(net.saves, 2); // not due again yet
+  const fresh = makeEnv(); await tick(fresh); for (const s of toSql(JSON.parse(repo['game-log.json']))) await fresh.DB.prepare(s).run();
+  assert.deepEqual((await fresh.DB.prepare('SELECT * FROM entries ORDER BY id').all()).results.map(r => ({ ...r })), before);
+  const c = await client({ BACKUP_REPO: 'me/backup', BACKUP_TOKEN: 'old' }); assert.equal((await c.call('backup', 'POST', {})).status, 401); await c.signIn(); await c.call('entries', 'POST', { title: 'x', status: 'playing' });
+  assert.match((await c.call('backup', 'POST', {})).data.error, /expired/); assert.match((await c.call('entries')).data.backup.error, /expired/);
+  const off = await client(); await off.signIn(); assert.equal((await off.call('entries')).data.backup.on, false); assert.equal((await off.call('backup', 'POST', {})).status, 400);
+});
+test('a game can be logged with just the year it was started', async () => {
+  const c = await client(); await c.signIn();
+  assert.equal((await c.call('entries', 'POST', { title: 'x', status: 'finished', start_year: '2024' })).data.start_year, '2024');
+  assert.equal((await c.call('entries', 'POST', { title: 'x', status: 'finished', start_year: '24' })).status, 400);
+});
+test('bad input is refused', async () => {
+  const c = await client(); await c.signIn();
+  for (const b of [{ status: 'playing' }, { title: 'x', status: 'nope' }, { title: 'x', status: 'playing', rating: 11 }, { title: 'x', status: 'playing', art_url: 'javascript:alert(1)' }, { title: 'x', status: 'playing', started: '12/28/2026' }]) assert.equal((await c.call('entries', 'POST', b)).status, 400, JSON.stringify(b));
+  assert.equal((await c.call('entries', 'POST', { title: 'x', status: 'playing' }, { origin: 'https://evil.test' })).status, 403);
+  await c.call('entries', 'POST', { title: '=HYPERLINK("x")', status: 'playing' });
+  assert.match((await c.call('export')).data, /'=HYPERLINK/);
+});
+test('an ongoing game can be paused and picked back up', async () => {
+  const c = await client(); await c.signIn(); const e = (await c.call('entries', 'POST', { title: 'x', status: 'ongoing', paused: 1 })).data; assert.equal(e.paused, 1);
+  const r = (await c.call(`entries/${e.id}`, 'PATCH', { paused: 0 })).data; assert.equal(r.paused, 0); assert.equal(r.status, 'ongoing');
+});
+test('time to beat comes from IGDB, fills blanks only, and never blocks a lookup', async () => {
+  const keys = { TWITCH_CLIENT_ID: 'id', TWITCH_CLIENT_SECRET: 's' }, c = await client(keys); await c.signIn();
+  const add = async (over = {}) => { const e = (await c.call('entries', 'POST', { title: 'Hades II', status: 'backlog', ...over })).data; return (await c.call(`entries/${e.id}/match`, 'POST', {})).data.entry; };
+  assert.equal((await add()).hltb, 22); assert.equal((await add({ hltb: 40 })).hltb, 40);
+  net.igdbDown = true; try { const r = await add(); assert.equal(r.hltb, null); assert.equal(r.metacritic, 94); } finally { net.igdbDown = false; }
+  const off = await client(); await off.signIn(); const e = (await off.call('entries', 'POST', { title: 'Hades II', status: 'backlog' })).data;
+  assert.equal((await off.call(`entries/${e.id}/match`, 'POST', {})).data.entry.hltb, null);
+});
+test('the background job works through the list, fills blanks and rechecks gaps', async () => {
+  const env = makeEnv({ RAWG_KEY: 'k' }), all = async sql => (await env.DB.prepare(sql).all()).results;
+  await seed(env); net.calls.length = 0; await tick(env);
+  let done = await all("SELECT * FROM entries WHERE match_state != 'pending'");
+  assert.equal(done.length, 6); assert.ok(net.calls.length <= 24); assert.ok(done.every(e => e.checked_at));
+  const rating = (await all("SELECT rating FROM entries WHERE title = 'Hades 2'"))[0].rating;
+  for (let i = 0; i < 5; i++) await tick(env);
+  assert.equal((await all("SELECT id FROM entries WHERE match_state = 'pending'")).length, 0);
+  const [hades] = await all("SELECT * FROM entries WHERE title = 'Hades 2'"); assert.equal(hades.metacritic, 94); assert.equal(hades.rating, rating); assert.ok(hades.art_url);
+  net.calls.length = 0; await tick(env); assert.equal(net.calls.length, 0); // nothing left, nothing asked
+  await env.DB.prepare("UPDATE entries SET checked_at = '2026-01-01', metacritic = NULL WHERE title = 'Hades 2'").run();
+  await tick(env); assert.equal((await all("SELECT metacritic FROM entries WHERE title = 'Hades 2'"))[0].metacritic, null);
+  await tick(env, '2026-12-29T05:00:00Z'); assert.equal((await all("SELECT metacritic FROM entries WHERE title = 'Hades 2'"))[0].metacritic, 94);
+});
+test('art with the title in it wins, screenshots get swapped once, and pasted links stay', async () => {
+  const env = makeEnv(), one = async id => env.DB.prepare('SELECT * FROM entries WHERE id = ?').bind(id).first();
+  await tick(env); const shot = 'https://media.rawg.io/shot.jpg';
+  await env.DB.prepare("UPDATE entries SET match_state = 'matched', art_pass = 1").run();
+  const add = async (title, art, released) => Number((await env.DB.prepare('INSERT INTO entries (title, status, art_url, released, metacritic, match_state) VALUES (?, ?, ?, ?, 50, ?)').bind(title, 'finished', art, released, 'matched').run()).meta.last_row_id);
+  const steam = await add('Dead Space', shot, '2023-01-27'), first = await add('Dead Space', shot, '2008-10-14'), mine = await add('Hades II', 'https://me.test/a.png', null), none = await add('Metroid Dread', shot, null);
+  await tick(env);
+  assert.match((await one(steam)).art_url, /1693980.*capsule_616x353/); assert.match((await one(first)).art_url, /17470/);
+  assert.equal((await one(steam)).metacritic, 50); assert.equal((await one(mine)).art_url, 'https://me.test/a.png'); assert.equal((await one(none)).art_url, shot);
+  net.calls.length = 0; await tick(env); assert.equal(net.calls.length, 0);
+});
+test('an outage in the background keeps games in the queue', async () => {
+  const env = makeEnv({ RAWG_KEY: 'k' }), total = await seed(env); net.down = true; try { await tick(env); } finally { net.down = false; }
+  const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE match_state = 'pending'").first()).n; assert.equal(n, total);
+  await tick(env); assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE match_state = 'pending'").first()).n, total - 6);
+});
+test('sequels do not match each other', () => {
+  const sure = (a, b) => similarity(a, b) >= CONFIDENT;
+  assert.ok(sure("Baldur's Gate III", "Baldur's Gate 3")); assert.ok(sure('Call of Duty: Black Ops 6', 'Call of Duty®: Black Ops 6')); assert.ok(sure('Hades', 'HADES™'));
+  assert.ok(!sure('Hades', 'Hades II')); assert.ok(!sure('God of War Ragnarok', 'God of War')); assert.ok(!sure('Dead Space', 'Dead Space 3')); assert.ok(!sure('Resident Evil 5', 'Resident Evil 6')); assert.ok(!sure('Control', 'Control Ultimate Edition'));
+});

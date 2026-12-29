@@ -1,0 +1,26 @@
+{
+  "name": "game-log",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "test": "node --test test/app.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "APP_PASSWORD": {
+        "description": "The password you'll sign in with. Make up a long one: the address is public."
+      },
+      "RAWG_KEY": {
+        "description": "Free key from [rawg.io/apidocs](https://rawg.io/apidocs). It finds art, genres and scores, including for console games."
+      },
+      "DB": {
+        "description": "Where your games are stored."
+      }
+    }
+  }
+}
