@@ -76,7 +76,7 @@ function cover(e, busy) {
 document.addEventListener('error', ev => { if (ev.target.tagName === 'IMG') ev.target.remove(); }, true); // broken art falls back to the drawn cover
 const scoreBox = r => `<span class="score ${r == null ? 'none' : ''}" ${r == null ? 'title="Not rated"' : ''}>${r ?? '–'}</span>`;
 const tile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${scoreBox(e.rating)}<span><span class="name">${esc(e.title)}</span><span class="soft">${label(e)}${monthOf(e) ? `, ${MONTHS[monthOf(e) - 1]}` : ''}</span></span></span></button>`;
-const backTile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${e.metacritic ? `<span class="mc" title="Metacritic">${e.metacritic}</span>` : scoreBox(null)}<span><span class="name">${esc(e.title)}</span><span class="soft">${e.hltb ? `${e.hltb} h` : ''}</span></span></span></button>`;
+const backTile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${e.metacritic ? `<span class="mc" title="Metacritic">${e.metacritic}</span>` : scoreBox(null)}<span><span class="name">${esc(e.title)}</span><span class="soft">${e.hltb ? `${e.hltb} h to beat` : 'No time yet'}</span></span></span></button>`;
 
 /* ---------- Backlog or library, never both ----------
    Logging a backlog game moves it. Playing it again later is another run in the library. */
@@ -102,7 +102,7 @@ const libraryList = () => logged().filter(e => hits(e) && (!state.status || e.st
 const filterLabel = () => { const n = [state.libYear, state.platform, state.genre].filter(Boolean).length; return n ? `Filter (${n})` : 'Filter'; };
 function results() {
   if (state.tab === 'backlog') {
-    const by = { mc: (a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0), title: () => 0, new: (a, b) => b.id - a.id }[state.sort];
+    const by = { mc: (a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0), title: () => 0, beat: (a, b) => (a.hltb ?? 1e9) - (b.hltb ?? 1e9), new: (a, b) => b.id - a.id }[state.sort];
     const list = state.entries.filter(e => e.status === 'backlog' && hits(e) && (!state.owned || e.owned)).sort((a, b) => by(a, b) || a.title.localeCompare(b.title));
     return list.length ? `<div class="grid" style="margin-top:14px">${list.map(backTile).join('')}</div>` : `<p class="wait">Nothing here. Add a game and set it to Backlog.</p>`;
   }
@@ -160,7 +160,7 @@ function libraryScreen() {
 function backlogScreen() {
   return `<div class="top"><h1>Backlog</h1><button id="owned" aria-pressed="${state.owned}">Owned only</button></div>
   <input id="q" type="search" placeholder="Search ${state.entries.filter(e => e.status === 'backlog').length} games" aria-label="Search the backlog" value="${esc(state.q)}">
-  <div class="row">${[['mc', 'Top rated'], ['new', 'Newest'], ['title', 'A to Z']].map(([v, l]) => `<button data-sort="${v}" aria-pressed="${v === state.sort}">${l}</button>`).join('')}</div>
+  <div class="row">${[['mc', 'Top rated'], ['new', 'Newest'], ['beat', 'Shortest'], ['title', 'A to Z']].map(([v, l]) => `<button data-sort="${v}" aria-pressed="${v === state.sort}">${l}</button>`).join('')}</div>
   ${(both => (both.length ? `<section class="panel tidy"><h3>${both.length} ${both.length === 1 ? 'game is' : 'games are'} already in your library</h3><ul>${both.map(e => `<li>${esc(e.title)} <span class="soft">${history(playedBefore(e)[0])}</span></li>`).join('')}</ul><button class="primary" data-act="tidy">Remove ${both.length === 1 ? 'it' : `all ${both.length}`} from backlog</button><p class="soft small">Your library entries stay. This can’t be undone.</p></section>` : ''))(inBoth())}<div id="results">${results()}</div>${credit()}`;
 }
 function backupPanel() {
@@ -266,6 +266,7 @@ function lookupPanel(pending, review) {
   const done = state.entries.length - pending;
   return `${pending ? `<progress max="${state.entries.length}" value="${done}"></progress><p>${done} of ${state.entries.length} games looked up. This runs by itself, even with the app closed.</p>` : '<p>Every game has been looked up. New ones are done as you add them, and gaps are rechecked every two weeks.</p>'}
   ${review.length ? `<p>${review.length} to check. These are best guesses, or games with no close match:</p><ul class="list">${review.slice(0, 40).map(e => `<li><button class="plain" style="text-align:start" data-match="${e.id}">${esc(e.title)}</button></li>`).join('')}</ul>` : ''}
+  ${state.beat?.on ? (state.beat.error ? `<p class="err">Times to beat: ${esc(state.beat.error)}</p>` : state.beat.left ? `<p>Times to beat: ${plural(state.beat.left, 'game')} still to look up.</p>` : '') : ''}
   ${state.rawg ? '' : '<p class="soft small">Only Steam is connected, so Switch and PlayStation exclusives will be missing. Add a RAWG key to cover them.</p>'}`;
 }
 /** Light up the tab and slide the pill to it. */
@@ -774,7 +775,7 @@ async function drawCard(f) {
 }
 
 async function start() {
-  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; draw(); fillAll(); setTimeout(warmUp, 400); }
+  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; draw(); fillAll(); setTimeout(warmUp, 400); }
   catch (e) { if (!$('#login')) $('#view').innerHTML = `<p class="wait">${esc(e.message)}</p>`; }
 }
 start();

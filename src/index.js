@@ -1,3 +1,4 @@
+import { beatStatus, fillTimes } from './beat.js';
 import { login, logoutCookie, signedIn } from './auth.js';
 import { extraById } from './extras.js';
 import { ensureSetup } from './setup.js';
@@ -121,6 +122,7 @@ async function fillInBackground(env, hourly) {
     ({ results } = await env.DB.prepare("SELECT * FROM entries WHERE match_state != 'pending' AND art_pass = 0 ORDER BY checked_at, id LIMIT ?").bind(batch).all());
     work = upgradeArt;
   }
+  if (!results.length) { await fillTimes(env); return; }
   let down = 0;
   for (const entry of results.map(row)) {
     try { await work(env, entry); down = 0; }
@@ -143,7 +145,7 @@ function csv(rows) {
 }
 
 // a space or line break pasted along with a secret shouldn't lock you out
-const clean = env => ({ ...env, APP_PASSWORD: env.APP_PASSWORD?.trim(), RAWG_KEY: env.RAWG_KEY?.trim(), BACKUP_TOKEN: env.BACKUP_TOKEN?.trim() });
+const clean = env => ({ ...env, APP_PASSWORD: env.APP_PASSWORD?.trim(), RAWG_KEY: env.RAWG_KEY?.trim(), BACKUP_TOKEN: env.BACKUP_TOKEN?.trim(), TWITCH_CLIENT_ID: env.TWITCH_CLIENT_ID?.trim(), TWITCH_CLIENT_SECRET: env.TWITCH_CLIENT_SECRET?.trim() });
 
 async function runBackup(env) {
   const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
@@ -174,7 +176,7 @@ async function api(req, env) {
 
   if (path === '/api/entries' && method === 'GET') {
     const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
-    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), backup: await backupStatus(env) });
+    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), backup: await backupStatus(env) });
   }
   if (path === '/api/backup' && method === 'POST') {
     if (!hasBackup(env)) throw new Bad('Backups aren’t set up yet.');

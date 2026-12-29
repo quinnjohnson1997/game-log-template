@@ -1,0 +1,28 @@
+// Fills in missing times to beat from IGDB, a few games a minute, backlog first. Each game is tried once.
+// A time that's already there is never changed. Notes on progress are kept in the settings table.
+import { hasIgdb, playedBy, timeToBeat } from './providers.js';
+
+const TODO = "hltb IS NULL AND match_state != 'pending' AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'beat-' || entries.id)";
+const note = (env, key, value) => env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(key, value).run();
+
+export async function beatStatus(env) {
+  if (!hasIgdb(env)) return { on: false };
+  const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM entries WHERE ${TODO}`).first();
+  return { on: true, left: n, error: (await env.DB.prepare("SELECT value FROM settings WHERE key = 'beat-error'").first())?.value || null };
+}
+export async function fillTimes(env, pause = 500) {
+  if (!hasIgdb(env)) return;
+  const { results } = await env.DB.prepare(`SELECT * FROM entries WHERE ${TODO} ORDER BY status = 'backlog' DESC, COALESCE(started, finished) DESC, id LIMIT 8`).all();
+  for (const e of results) {
+    let hours;
+    try { hours = await timeToBeat(env, e.lookup || e.title, e.released ?? playedBy(e)); }
+    catch (err) { // keep its place in line and say why
+      console.error('time to beat failed', e.title, err?.message);
+      return note(env, 'beat-error', /id\.twitch\.tv answered 4|api\.igdb\.com answered 40[13]/.test(err?.message) ? 'Twitch didn’t accept the keys. Check the Client ID and Secret in Cloudflare.' : 'IGDB isn’t answering. The app keeps trying.');
+    }
+    if (hours) await env.DB.prepare("UPDATE entries SET hltb = ?, updated_at = datetime('now') WHERE id = ? AND hltb IS NULL").bind(hours, e.id).run();
+    await note(env, `beat-${e.id}`, hours ? 'found' : 'none');
+    await new Promise(r => setTimeout(r, pause)); // IGDB allows four requests a second
+  }
+  if (results.length) await env.DB.prepare("DELETE FROM settings WHERE key = 'beat-error'").run();
+}

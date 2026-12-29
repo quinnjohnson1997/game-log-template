@@ -11,7 +11,7 @@ async function client(extra) {
     return { status: r.status, headers: r.headers, data: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text() };
   };
   const signIn = async () => { const r = await call('login', 'POST', { password: 'test-pass' }); cookie = r.headers.get('set-cookie').split(';')[0]; return r; };
-  return { call, signIn, setCookie: c => { cookie = c; } };
+  return { env, call, signIn, setCookie: c => { cookie = c; } };
 }
 
 test('nothing is readable or writable without the password', async () => {
@@ -169,4 +169,13 @@ test('sequels do not match each other', () => {
   const sure = (a, b) => similarity(a, b) >= CONFIDENT;
   assert.ok(sure("Baldur's Gate III", "Baldur's Gate 3")); assert.ok(sure('Call of Duty: Black Ops 6', 'Call of Duty®: Black Ops 6')); assert.ok(sure('Hades', 'HADES™'));
   assert.ok(!sure('Hades', 'Hades II')); assert.ok(!sure('God of War Ragnarok', 'God of War')); assert.ok(!sure('Dead Space', 'Dead Space 3')); assert.ok(!sure('Resident Evil 5', 'Resident Evil 6')); assert.ok(!sure('Control', 'Control Ultimate Edition'));
+});
+test('missing times to beat are filled in the background once each, and yours are left alone', async () => {
+  const c = await client({ TWITCH_CLIENT_ID: ' id ', TWITCH_CLIENT_SECRET: 's' }), env = c.env; await c.signIn(); assert.equal((await c.call('entries')).data.beat.on, true);
+  const add = async (title, more) => (await c.call('entries', 'POST', { title, status: 'backlog', ...more })).data.id, hades = await add('Hades II'), mine = await add('Hades II', { hltb: 5 }), none = await add('Zzyzx Unheard Of');
+  await env.DB.prepare("UPDATE entries SET match_state = CASE WHEN id IN (?, ?, ?) THEN 'matched' ELSE match_state END, art_pass = 1").bind(hades, mine, none).run(); await env.DB.prepare("UPDATE entries SET match_state = 'matched', hltb = 1 WHERE id NOT IN (?, ?, ?)").bind(hades, mine, none).run();
+  net.igdbDown = true; await tick(env, '2026-12-29T05:02:00Z'); assert.match((await c.call('entries')).data.beat.error, /isn’t answering/); net.igdbDown = false;
+  await tick(env, '2026-12-29T05:03:00Z'); const { entries, beat } = (await c.call('entries')).data, of = id => entries.find(e => e.id === id).hltb;
+  assert.deepEqual([of(hades), of(mine), of(none)], [22, 5, null]); assert.deepEqual([beat.left, beat.error], [0, null]);
+  net.calls.length = 0; await tick(env, '2026-12-29T05:04:00Z'); assert.equal(net.calls.length, 0);
 });
