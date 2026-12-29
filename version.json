@@ -1,4 +1,4 @@
 {
-  "version": 2,
-  "news": ["This notice, with a button to update", "Prices fill in from Steam in Canadian dollars", "Backlog sorted by time to beat or cost per hour"]
+  "version": 3,
+  "news": ["3D game cave: walk around a room with your games on the shelves (open it from Library)", "Real cover art on the cases", "Pick the bookcases, couch, rug, posters and consoles", "A short reel of your log, at the bottom of Stats"]
 }

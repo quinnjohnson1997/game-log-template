@@ -1,11 +1,12 @@
 import { checkForUpdate, startUpdate, updateStatus, version } from './update.js';
+import { coverLink, readPicture, readRoom, readSpines, savePicture, saveRoom, saveSpines } from './cave.js';
 import { beatStatus, fillTimes } from './beat.js';
 import { fillPrices, prices } from './prices.js';
 import { login, logoutCookie, signedIn } from './auth.js';
 import { extraById } from './extras.js';
 import { ensureSetup } from './setup.js';
 import { backUp, backupDue, backupStatus, hasBackup } from './backup.js';
-import { autoMatch, canReplaceArt, details, fullPrice, hasIgdb, isTitled, playedBy, search, timeToBeat, titledArt } from './providers.js';
+import { autoMatch, canReplaceArt, caseCover, details, fullPrice, hasIgdb, isTitled, playedBy, search, timeToBeat, titledArt } from './providers.js';
 
 const STATUSES = ['backlog', 'playing', 'ongoing', 'finished', 'bounced', 'played'];
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'cache-control': 'no-store', ...headers } });
@@ -197,6 +198,15 @@ async function api(req, env) {
     const r = await env.DB.prepare(`INSERT INTO entries (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).bind(...keys.map(k => f[k])).run();
     return json(await get(env, r.meta.last_row_id), 201);
   }
+  if (path === '/api/cave' && method === 'GET') return json({ room: await readRoom(env), spines: await readSpines(env) });
+  if (path === '/api/cave/spines' && method === 'POST') { if (!(await saveSpines(env, await body()))) throw new Bad('Those aren’t spine colours.'); return json({ ok: true }); }
+  if (path === '/api/cave' && method === 'PUT') { if (!(await saveRoom(env, await body()))) throw new Bad('That room is too big to save.'); return json({ ok: true }); }
+  const spot = /^\/api\/cave\/picture\/([1-9]\d?)$/.exec(path);
+  if (spot && method === 'PUT') { if (!(await savePicture(env, spot[1], (await body()).data))) throw new Bad('Use a JPEG, PNG or WebP picture under 1 MB.'); return json({ ok: true }); }
+  if (spot && method === 'GET') {
+    const p = await readPicture(env, spot[1]); if (!p) return json({ error: 'No picture.' }, 404);
+    return new Response(p.bytes, { headers: { 'content-type': p.type, 'cache-control': 'private, no-cache', 'x-content-type-options': 'nosniff' } });
+  }
   if (path === '/api/price' && method === 'GET') {
     const q = url.searchParams, id = q.get('steam_id'), name = (q.get('name') ?? '').trim().slice(0, 200);
     return json({ price: await fullPrice({ steam_id: /^\d{1,10}$/.test(id ?? '') ? Number(id) : null, name, released: q.get('released') }).catch(() => null) });
@@ -213,9 +223,10 @@ async function api(req, env) {
     return new Response(csv(results.map(row)), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="game-log.csv"', 'cache-control': 'no-store' } });
   }
 
-  const pic = /^\/api\/entries\/(\d+)\/art$/.exec(path); // a game's art from our own address, so the year in review can draw it into a picture
+  const pic = /^\/api\/entries\/(\d+)\/(art|case)$/.exec(path); // a game's art from our own address, so the year in review and the 3D cave can draw it
   if (pic && method === 'GET') {
-    const { art_url } = await get(env, pic[1]);
+    const e = await get(env, pic[1]), find = Object.assign(g => caseCover(env, g, playedBy(g)), { with: hasIgdb(env) ? 'igdb' : '' });
+    const art_url = pic[2] === 'art' ? e.art_url : await coverLink(env, e, find).catch(() => null);
     const r = art_url ? await fetch(art_url, { signal: AbortSignal.timeout(8000), headers: { accept: 'image/*' } }).catch(() => null) : null;
     const type = r?.headers.get('content-type')?.split(';')[0] ?? '';
     if (!r?.ok || !/^image\/(jpeg|png|webp|avif|gif)$/.test(type) || Number(r.headers.get('content-length')) > 1e7) return json({ error: 'No art.' }, 404);
@@ -257,7 +268,9 @@ export default {
   },
   async fetch(req, env) {
     env = clean(env);
-    if (!new URL(req.url).pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    const { pathname } = new URL(req.url);
+    if (pathname.startsWith('/models/') && !(await signedIn(req, env))) return json({ error: 'Sign in first.' }, 401); // the cave's 3D models are for whoever lives here
+    if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try { return await api(req, env); } catch (e) {
       if (e instanceof Bad) return json({ error: e.message }, e.status);
       console.error(e);

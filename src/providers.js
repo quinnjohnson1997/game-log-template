@@ -63,12 +63,16 @@ const CAPSULE = /\/capsule_616x353/;
 const LOOKED_UP = /^https:\/\/(media\.rawg\.io|[a-z0-9.-]+\.steamstatic\.com)\//;
 export const isTitled = u => CAPSULE.test(u ?? '');
 export const canReplaceArt = u => u == null || (LOOKED_UP.test(u) && !isTitled(u)); // a link you pasted is yours
-async function capsule(id) {
+const steamFile = (a, file) => https(`https://shared.akamai.steamstatic.com/store_item_assets/${a.asset_url_format.replace('${FILENAME}', () => file)}`);
+async function steamAssets(id) {
   const ask = { ids: [{ appid: Number(id) }], context: { language: 'english', country_code: 'CA' }, data_request: { include_assets: true } };
   const item = (await getJson(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?${new URLSearchParams({ input_json: JSON.stringify(ask) })}`)).response?.store_items?.[0];
-  const a = item?.assets;
-  if (!a?.asset_url_format || !CAPSULE.test(`/${a.main_capsule?.split('/').pop()}`)) return null;
-  return https(`https://shared.akamai.steamstatic.com/store_item_assets/${a.asset_url_format.replace('${FILENAME}', () => a.main_capsule)}`);
+  return item?.assets?.asset_url_format ? item.assets : null;
+}
+async function capsule(id) {
+  const a = await steamAssets(id);
+  if (!a || !CAPSULE.test(`/${a.main_capsule?.split('/').pop()}`)) return null;
+  return steamFile(a, a.main_capsule);
 }
 /** Regular Canadian prices in cents, by Steam id. 0 is free to play; games Steam isn't selling are left out. */
 export async function listPrices(ids) {
@@ -163,6 +167,20 @@ export async function autoMatch(env, entry) {
   const candidates = rank(query, seen, before).slice(0, 8), best = candidates[0];
   if (best?.score >= GUESS) return { game: combine(await attempt(() => details(env, best)), best), guess: true, candidates };
   return { candidates };
+}
+
+/** The upright cover for the front of a case, for the 3D cave. Steam's library cover, or IGDB's when Twitch keys are set. RAWG has none. Null when nobody does. */
+export async function caseCover(env, { title, lookup, steam_id, released }, before) {
+  const upright = async id => { const a = await steamAssets(id), file = a && (a.library_capsule_2x || a.library_capsule || a.hero_capsule); return file ? steamFile(a, file) : null; };
+  const found = steam_id ? await upright(steam_id) : null; if (found) return found;
+  if (hasIgdb(env)) {
+    const list = await igdb(env, 'games', `search "${title.replace(/["\\\n]/g, ' ')}"; fields name,first_release_date,cover.image_id; where cover != null; limit 10;`);
+    const best = rank(title, list.map(g => ({ image: g.cover?.image_id, name: g.name, released: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString().slice(0, 10) : null })), before)[0];
+    if (best?.score >= CONFIDENT && /^\w+$/.test(best.image ?? '')) return `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${best.image}.jpg`;
+  }
+  if (steam_id) return null;
+  for (const name of new Set([lookup, title].filter(Boolean))) { const g = await onSteam(name, released); if (g) return upright(g.steam_id); }
+  return null;
 }
 
 /* ---------- IGDB: time to beat ----------

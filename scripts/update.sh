@@ -6,6 +6,7 @@ new=$(git rev-parse FETCH_HEAD)
 parts=(public src scripts migrations test package.json package-lock.json version.json README.md)
 git rm -rq --ignore-unmatch -- "${parts[@]}"
 git checkout "$new" -- "${parts[@]}"
+git checkout -q HEAD -- public/models 2>/dev/null || true # 3D models you added yourself stay
 if git diff --cached --quiet; then echo "Already up to date."; exit 0; fi
 git diff --cached --stat
 npm ci --silent --no-audit --no-fund </dev/null

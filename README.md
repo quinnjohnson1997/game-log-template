@@ -35,20 +35,33 @@ You need free accounts at [GitHub](https://github.com/signup), [Cloudflare](http
 
 **Then put it on your phone:** open the address in Safari, tap Share, then Add to Home Screen.
 
+**Then turn on updates**, so you get new versions: see [Updating your copy](#updating-your-copy).
+
+### If something's off
+
+- **"No password on the server yet"**: `APP_PASSWORD` hasn't reached the app. Check its name and publish again.
+- **The build fails**: check the database ID in `wrangler.jsonc`.
+- **Stats says "Only Steam is connected"**: the app doesn't have `RAWG_KEY`.
+
+## Updating your copy
+
+Your copy doesn't change by itself until you do the first step below. Updates never touch your games, password, keys or
+`wrangler.jsonc`.
+
 ### Turn on updates
 
-Do this once, or your copy stays as it is today. Cloudflare's button can't set it up for you.
+Do this once, straight after setting up. Cloudflare's button can't do it for you.
 
-1. Open **your own copy** on GitHub, not the page you were sent, and find this section there.
+1. Open **your own copy** on GitHub, not the page you were sent, and find this section there. It's the repository
+   Cloudflare made in your account, probably called `game-log`.
 2. Tap [**Add the updater**](../../new/main?filename=.github/workflows/update.yml&value=name%3A%20Update%20Game%20Log%0Aon%3A%0A%20%20schedule%3A%0A%20%20%20%20-%20cron%3A%20%2723%209%20%2A%20%2A%20%2A%27%0A%20%20workflow_dispatch%3A%0Apermissions%3A%0A%20%20contents%3A%20write%0Ajobs%3A%0A%20%20update%3A%0A%20%20%20%20runs-on%3A%20ubuntu-latest%0A%20%20%20%20steps%3A%0A%20%20%20%20%20%20-%20uses%3A%20actions%2Fcheckout%40v6%0A%20%20%20%20%20%20-%20uses%3A%20actions%2Fsetup-node%40v6%0A%20%20%20%20%20%20%20%20with%3A%0A%20%20%20%20%20%20%20%20%20%20node-version%3A%2024%0A%20%20%20%20%20%20-%20run%3A%20%7C%0A%20%20%20%20%20%20%20%20%20%20git%20fetch%20--depth%201%20https%3A%2F%2Fgithub.com%2Fquinnjohnson1997%2Fgame-log-template%20main%0A%20%20%20%20%20%20%20%20%20%20git%20show%20FETCH_HEAD%3Ascripts%2Fupdate.sh%20%3E%20%22%24RUNNER_TEMP%2Fupdate.sh%22%0A%20%20%20%20%20%20%20%20%20%20bash%20%22%24RUNNER_TEMP%2Fupdate.sh%22%0A). It opens a new file with everything filled in.
 3. Tap **Commit changes**.
 
-New versions then arrive by themselves, about once a day. To get one right away, open **Actions** in your copy, choose
-**Update Game Log**, then **Run workflow**.
+New versions now arrive by themselves, about once a day.
 
-#### Add an Update button to the app (optional)
+### Add the Update button (optional)
 
-The app tells you when there's a new version. With this, one tap in the app installs it.
+The app shows **An update is ready** when there's a new version. With this, one tap in the app installs it.
 
 1. Make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for your copy only, with
    Actions set to Read and write.
@@ -56,15 +69,26 @@ The app tells you when there's a new version. With this, one tap in the app inst
    `your-github-name/game-log`, whatever your copy is called.
 3. Publish again.
 
-This runs new code from whoever shared the app with you, in your app, without asking first, so only turn it on if you
-trust them. Your games, password and keys stay in your own Cloudflare account and `wrangler.jsonc` is left alone, but any
-changes you made to the app's other files are replaced. To stop updates, delete `.github/workflows/update.yml`.
+### Update right now
 
-### If something's off
+- **In the app:** tap **Update now** on the notice. It takes about two minutes, then the app reloads.
+- **On GitHub:** open **Actions** in your copy, choose **Update Game Log**, then **Run workflow**. Cloudflare publishes
+  the new version when it finishes. Close the app fully and open it again to see it.
 
-- **"No password on the server yet"**: `APP_PASSWORD` hasn't reached the app. Check its name and publish again.
-- **The build fails**: check the database ID in `wrangler.jsonc`.
-- **Stats says "Only Steam is connected"**: the app doesn't have `RAWG_KEY`.
+If your copy is from before the notice existed, do **Turn on updates**, then the GitHub way once.
+
+### If an update goes wrong
+
+- **A red X under Actions** means the new version failed its checks and wasn't installed. Your app stays as it was. Try
+  again later, or tell whoever shared the app with you.
+- **"Update Game Log" isn't listed under Actions**: do **Turn on updates** in your own copy.
+- **To go back**, open your Worker in Cloudflare, then Deployments, and roll back to the one before.
+
+### Good to know about updates
+
+They run new code from whoever shared the app with you, in your app, without asking first, so only turn them on if you
+trust them. Changes you made to the app's files are replaced, apart from `wrangler.jsonc` and 3D models you added in
+`public/models`. To stop updates, delete `.github/workflows/update.yml`.
 
 ## Weekly backup (optional)
 
@@ -86,9 +110,31 @@ This replaces everything in the log. Without backups set up, Stats still has a C
   A link you paste yourself is never replaced.
 - **Wrong game?** on a game's page fixes a bad match. Games that neither site lists can be added in `src/extras.js`.
 - Scores are Metacritic critic scores, by way of RAWG and Steam. Steam's lookup is unofficial and could change.
+- The **3D cave** opens from Library. The first visit loads the art for your whole library, so use Wi-Fi. Everything in
+  the room can be changed under Customize.
+- **The reel** at the bottom of Stats plays a short promo with your own games in it. Screen-record it to share.
 - RAWG's free plan is for non-commercial use and asks for the credit link at the bottom of each screen. Please leave it there.
 - Time to beat is optional. It needs a free [Twitch developer](https://dev.twitch.tv/console/apps/create) app, saved as
   `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`.
+
+## Your own 3D consoles (optional)
+
+The cave comes with ten console designs made for it. To add real ones, find `.glb` models you're allowed to use, for
+example on [Sketchfab](https://sketchfab.com), ideally under 1.5 MB each. Put them in `public/models` in your copy, with
+a `models.json` beside them:
+
+```json
+[{ "id": "my-console", "name": "My console", "for": "console", "high": 0.3, "axes": ["x", "y", "z"], "turn": 0, "lean": 0,
+   "title": "Name on Sketchfab", "by": "Who made it", "link": "https://sketchfab.com/3d-models/...", "license": "CC BY 4.0" }]
+```
+
+- The file must be called `my-console.glb`, the same as the `id`.
+- `high` is its height on the shelf. A shelf fits about 0.4.
+- `axes` says which way the model's right, top and front point. If it shows its side, try `["-z", "y", "x"]`.
+- `turn` spins it a little, and `lean` tips a handheld back on a stand. Try 0.14.
+- Use `"for": "wall"` for a sign that hangs in place of a poster.
+- Creators are credited in the app, under Customize, then Room.
+- In `wrangler.jsonc`, `run_worker_first` should read `["/api/*", "/models/*"]`, so only you can open the files.
 
 ## Changing things
 

@@ -7,7 +7,7 @@
   "build": { "command": "node scripts/share-secrets.mjs" },
   "keep_vars": true, // publishing never clears settings added in the dashboard
   "vars": { "BACKUP_REPO": "" }, // optional weekly backup: "your-github-name/game-log-backup"
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/models/*"] },
   "d1_databases": [{ "binding": "DB", "database_name": "game-log", "database_id": "paste-your-database-id-here" }],
   "triggers": { "crons": ["* * * * *"] }, // fills in art, genres and scores in the background
   "observability": { "enabled": true }

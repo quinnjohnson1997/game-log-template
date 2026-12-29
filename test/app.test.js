@@ -202,3 +202,25 @@ test('a copy says when the template has moved on, and can start its own update',
   const lost = await client({ UPDATE_REPO: 'pal/lost', UPDATE_TOKEN: 'good' }); await lost.signIn(); assert.match((await lost.call('update', 'POST', {})).data.error, /can’t find the updater/);
   net.latest = { version: 1 }; const now = await client(); await now.signIn(); await tick(now.env, '2026-12-29T05:02:00Z'); assert.equal(await notice(now), null); net.latest = null;
 });
+test('the 3D cave: its room and pictures are saved, private, and only pictures are accepted', async () => {
+  const c = await client(); assert.equal((await c.call('cave')).status, 401); assert.equal((await c.call('cave/picture/1')).status, 401); await c.signIn();
+  assert.equal((await c.call('cave')).data.room, null); const room = { sort: 'rating', sign: 'HI', consoles: {}, posters: { 0: { pic: 1 } }, cutouts: {} };
+  assert.equal((await c.call('cave', 'PUT', room)).status, 200); assert.deepEqual((await c.call('cave')).data.room, room);
+  assert.equal((await c.call('cave', 'PUT', { sign: 'x'.repeat(30000) })).status, 400);
+  assert.equal((await c.call('cave/picture/1', 'PUT', { data: 'data:image/png;base64,iVBORw0KGgo=' })).status, 200); assert.equal((await c.call('cave/picture/1')).status, 200); assert.equal((await c.call('cave/picture/2')).status, 404);
+  const patch = `ab1.${'A'.repeat(160)}`; assert.equal((await c.call('cave/spines', 'POST', { 5: patch, x: patch, 6: '<b>' })).status, 200); await c.call('cave/spines', 'POST', { 7: patch }); assert.deepEqual((await c.call('cave')).data.spines, { 5: patch, 7: patch }); assert.equal((await c.call('cave/spines', 'POST', { 6: 'no' })).status, 400);
+  for (const data of ['data:image/svg+xml;base64,AAAA', 'data:text/html;base64,AAAA', 'https://x.y/z.png', 7]) assert.equal((await c.call('cave/picture/1', 'PUT', { data })).status, 400);
+});
+test('cases get an upright cover: Steam first, IGDB for console games when it is on, looked up once', async () => {
+  const c = await client({ TWITCH_CLIENT_ID: 'a', TWITCH_CLIENT_SECRET: 'b' }); assert.equal((await c.call('entries/1/case')).status, 401); await c.signIn();
+  const add = async title => (await c.call('entries', 'POST', { title, status: 'finished', started: '2026-01-02' })).data.id, seen = part => net.calls.filter(u => u.includes(part)).length;
+  const hades = await add('Hades II'), astro = await add('Astro Bot'), none = await add('Zzyzx Unheard Of'); await c.call(`entries/${hades}/match`, 'POST', {});
+  net.calls.length = 0; assert.equal((await c.call(`entries/${hades}/case`)).status, 200); assert.equal(seen('/1145350/abc/library_600x900_2x.jpg'), 1);
+  assert.equal((await c.call(`entries/${astro}/case`)).status, 200); assert.equal(seen('t_cover_big_2x/co8abc.jpg'), 1);
+  assert.equal((await c.call(`entries/${none}/case`)).status, 404); net.calls.length = 0;
+  for (const id of [hades, astro, none]) await c.call(`entries/${id}/case`); assert.equal(net.calls.length, 2); // only the pictures themselves
+});
+test('the 3D models are only served to someone signed in', async () => {
+  const c = await client({ ASSETS: { fetch: async () => new Response('model') } }), ask = cookie => worker.fetch(new Request('https://log.test/models/ps5.glb', { headers: { cookie } }), c.env);
+  assert.equal((await ask('')).status, 401); const cookie = (await c.signIn()).headers.get('set-cookie').split(';')[0]; assert.equal((await ask(cookie)).status, 200);
+});

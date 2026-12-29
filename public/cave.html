@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Game cave</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d101a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
+<link rel="stylesheet" href="cave.css">
+</head>
+<body>
+<canvas id="room" aria-label="Your game room in 3D. Drag to look around, tap to move or pick up a game."></canvas>
+<header id="top"><a class="chip" href="/#library">‹ Library</a><button class="chip" id="customize">Customize</button></header>
+<p id="hint" role="status"></p>
+<div id="card" hidden></div>
+<div id="dock" hidden>
+  <div id="hop" hidden><button id="prev" aria-label="Previous section">‹</button><button id="where"></button><button id="next" aria-label="Next section">›</button></div>
+  <div id="sorts" role="group" aria-label="Sort the shelves by"></div>
+</div>
+<section id="sheet" aria-label="Customize the room" hidden></section>
+<p id="wait">Setting up the room…</p>
+<script type="module" src="cave.js"></script>
+</body>
+</html>

@@ -170,7 +170,7 @@ function nowPlaying() {
 }
 function libraryScreen() {
   const all = logged();
-  return `<div class="top"><h1>Library</h1><button id="filters" aria-haspopup="dialog">${filterLabel()}</button></div>
+  return `<div class="top"><h1>Library</h1><a class="cave" href="/cave">3D cave</a><button id="filters" aria-haspopup="dialog">${filterLabel()}</button></div>
   <input id="q" type="search" placeholder="Search ${all.length} games" aria-label="Search titles and notes" value="${esc(state.q)}">
   <div class="row">${['', 'playing', 'ongoing', 'finished', 'bounced', 'played'].map(s => `<button data-status="${s}" aria-pressed="${s === state.status}">${s ? LABEL[s] : 'All'}</button>`).join('')}</div>
   <div id="results">${results()}</div>${credit()}`;
@@ -199,7 +199,7 @@ function statsScreen() {
   ${both.length ? `<section><h2>Where you and the critics differ</h2><ul class="list">${both.map(({ e }) => `<li><button class="plain" style="text-align:start" data-open="${e.id}">${esc(e.title)}</button>${scoreBox(e.rating)}<span class="mc" title="Metacritic">${e.metacritic}</span></li>`).join('')}</ul></section>` : ''}${pastReviews()}</div>
   ${api.preview ? '' : `<section class="panel" id="lookups"><h3>Art, genre and Metacritic lookups</h3>${lookupPanel(pending, review)}</section>
   <section class="panel" id="backup" ${state.backup?.on ? '' : 'hidden'}>${backupPanel()}</section>
-  <p style="margin-top:16px;display:flex;gap:20px;flex-wrap:wrap"><a href="/api/export" download style="padding:10px 0">Download everything as CSV</a><button class="plain" id="logout">Sign out</button></p>`}${credit()}`;
+  <p style="margin-top:16px;display:flex;gap:20px;flex-wrap:wrap"><a href="/api/export" download style="padding:10px 0">Download everything as CSV</a><a href="/reel" style="padding:10px 0">Play the reel</a><button class="plain" id="logout">Sign out</button></p>`}${credit()}`;
 }
 
 /* ---------- The shelf ----------
@@ -821,7 +821,7 @@ async function drawCard(f) {
 }
 
 async function start() {
-  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.prices = r.prices ?? {}; state.update = r.update; draw(); fillAll(); setTimeout(warmUp, 400); }
+  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.prices = r.prices ?? {}; state.update = r.update; draw(); const g = +new URLSearchParams(location.search).get('game'); if (g) { window.history.replaceState(null, '', `/${location.hash}`); if (find(g)) detail(g); } fillAll(); setTimeout(warmUp, 400); } // ?game=12 comes from the 3D cave
   catch (e) { if (!$('#login')) $('#view').innerHTML = `<p class="wait">${esc(e.message)}</p>`; }
 }
 start();
