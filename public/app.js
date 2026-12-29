@@ -360,12 +360,21 @@ function matchSheet(id, results) {
 const radio = (name, list, value) => `<div class="picks">${list.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
 const box = (name, label, on) => `<label><input type="checkbox" name="${name}" ${on ? 'checked' : ''}>${label}</label>`;
 const input = (name, label, value, attrs) => `<label class="field">${label}<input name="${name}" id="i-${name}" value="${esc(value)}" ${attrs}></label>`;
+/** The + turns into a controller, then the form slides up. No keyboard until a field is tapped. */
+function addGame(button) {
+  if (still()) return form(null);
+  if (button.classList.contains('go')) return;
+  button.classList.add('go');
+  setTimeout(() => { sheet.classList.add('rise'); form(null); }, 340);
+}
+sheet.addEventListener('animationend', e => { if (e.target === sheet) sheet.classList.remove('rise'); });
+sheet.addEventListener('close', () => { sheet.classList.remove('rise'); $('#add').classList.remove('go'); });
 function form(id, preset = {}) {
   const adding = id == null, e = { status: state.tab === 'backlog' ? 'backlog' : 'playing', started: today(), platform: localGet('platform')?.replace(/^PS$/, 'PlayStation').replace(/^Switch$/, 'Nintendo Switch') ?? 'Xbox', genres: [], owned: 1, precision: 'day', ...(adding ? {} : find(id)), ...preset };
   found = []; picked = null; ++searchRun;
   const more = `${input('genres', 'Genres', e.genres.join(', '), 'placeholder="Action, RPG"')}<div class="two">${input('metacritic', 'Metacritic', e.metacritic, 'type="number" min="0" max="100" inputmode="numeric"')}${input('hltb', 'Time to beat (h)', e.hltb, 'type="number" min="0" step="any" inputmode="decimal"')}</div>${input('art_url', 'Art link', e.art_url, 'type="url" placeholder="https://…"')}`;
   show(`${bar(adding ? 'Add a game' : 'Edit', 'Cancel')}<form class="body" id="entry" data-id="${id ?? ''}" data-precision="${e.precision}" novalidate>
-  ${input('title', 'Game', e.title, `required maxlength="200" autocomplete="off" ${adding ? 'autofocus' : ''}`)}${adding ? '<div id="found" class="found"></div><div id="linked"></div>' : ''}
+  ${input('title', 'Game', e.title, `required maxlength="200" autocomplete="off"`)}${adding ? '<div id="found" class="found"></div><div id="linked"></div>' : ''}
   <fieldset><legend>Status</legend>${radio('status', [['playing', 'Playing'], ['finished', 'Finished'], ['bounced', 'Bounced'], ['ongoing', 'Ongoing'], ...(e.status === 'played' ? [['played', 'Played']] : []), ['backlog', 'Backlog']], e.status)}<p class="soft small" style="margin-top:6px">Ongoing is for live games with no real ending.</p></fieldset>
   <fieldset><legend>Platform</legend>${radio('platform', PLATFORMS.map(p => [p, p]), e.platform)}</fieldset>
   <div class="two" data-when="log">${input('started', 'Started', e.precision === 'year' ? '' : e.started, 'type="date"')}${input('finished', 'Finished', e.precision === 'year' ? '' : e.finished, 'type="date"')}</div>
@@ -494,7 +503,7 @@ document.addEventListener('click', async ev => {
   const t = ev.target.closest('button'); if (!t) return;
   const d = t.dataset, id = +(t.closest('[data-id]')?.dataset.id || 0);
   if (d.tab) { if (d.tab === state.tab) scrollTo({ top: 0, behavior: 'smooth' }); else openTab(d.tab); }
-  else if (t.id === 'add') form(null);
+  else if (t.id === 'add') addGame(t);
   else if (d.open) detail(+d.open);
   else if (d.match) matchSheet(+d.match);
   else if ('close' in d) sheet.close();
