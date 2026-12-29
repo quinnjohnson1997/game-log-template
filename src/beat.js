@@ -4,7 +4,7 @@ import { hasIgdb, playedBy, timeToBeat } from './providers.js';
 
 // a game with no time is noted as "none:" and when, and gets another try after a month
 const TRIED = "EXISTS (SELECT 1 FROM settings WHERE key = 'beat-' || entries.id AND (value NOT LIKE 'none%' OR CAST(substr(value, 6) AS INTEGER) > (CAST(strftime('%s', 'now') AS INTEGER) - 2592000)))";
-const TODO = `hltb IS NULL AND match_state != 'pending' AND NOT ${TRIED}`;
+const TODO = `hltb IS NULL AND match_state != 'pending' AND (released IS NULL OR released <= date('now')) AND NOT ${TRIED}`;
 const note = (env, key, value) => env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(key, value).run();
 
 export async function beatStatus(env) {

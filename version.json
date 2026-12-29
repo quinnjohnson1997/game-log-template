@@ -1,10 +1,10 @@
 {
-  "version": 7,
+  "version": 8,
   "news": [
+    "Release radar: see what's coming in the next year and add it to your backlog (open it from Backlog)",
     "Backlog games you don't own yet keep their price, so cost per hour works",
     "Missing times to beat are tried again each month",
     "Pick my next game: a few questions, one pick from your backlog",
-    "Missing Metacritic scores fill in, mostly for games since 2022",
-    "3D game cave with real consoles (open it from Library)"
+    "Missing Metacritic scores fill in, mostly for games since 2022"
   ]
 }

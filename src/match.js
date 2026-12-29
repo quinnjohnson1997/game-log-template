@@ -21,6 +21,10 @@ export function similarity(a, b) {
   return numbers(s) === numbers(t) ? score : Math.min(score, 0.5);
 }
 
+/** Two release dates that could be the same game. A remake can share its name with the original, so a gap of years means a different one. */
+export const sameEra = (a, b) => !a || !b || Math.abs(Date.parse(a) - Date.parse(b)) < 730 * 864e5;
+export const comingUp = e => !!e.released && e.released > new Date().toISOString().slice(0, 10);
+
 export const CONFIDENT = 0.81; // just over the score of "Picross S Climax" against "Picross S"
 
 /** Best candidate first. `before` (YYYY-MM-DD) rules out remakes released after you played. */

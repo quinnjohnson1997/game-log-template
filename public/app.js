@@ -67,7 +67,7 @@ function warmUp() {
 }
 const inks = e => { let h = 0; for (const c of e.title) h = (h * 31 + c.charCodeAt(0)) >>> 0; return INKS[h % INKS.length]; };
 // RAWG's pictures often have no title in them, so the case prints it on top
-const untitled = e => /^https:\/\/media\.rawg\.io\//.test(e.art_url ?? '');
+const untitled = e => /^https:\/\/(media\.rawg\.io|images\.igdb\.com)\//.test(e.art_url ?? '');
 function cover(e, busy) {
   const [bg, shape, on] = inks(e);
   return `<span class="case ${busy ? 'busy' : ''}" data-p="${esc(e.platform)}"><span class="band"><span>${esc(e.platform ?? '')}</span><span>${e.completed ? '100%' : e.status === 'backlog' && e.owned ? 'Owned' : ''}</span></span>
@@ -80,16 +80,18 @@ const tile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span cla
 const costOf = e => e.price ?? state.prices?.[e.id] ?? null;
 const perHour = e => (e.hltb && costOf(e) != null ? costOf(e) / e.hltb : null);
 const rate = e => (perHour(e) == null ? '' : perHour(e) === 0 ? 'Free' : `$${perHour(e).toFixed(2)} an hour`);
-const backTile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${e.metacritic ? `<span class="mc" title="Metacritic">${e.metacritic}</span>` : scoreBox(null)}<span><span class="name">${esc(e.title)}</span><span class="soft">${e.hltb ? `${e.hltb} h to beat` : 'No time yet'}${rate(e) ? `<br>${rate(e)}` : ''}</span></span></span></button>`;
+const unreleased = e => !!e.released && e.released > today();
+const backTile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${e.metacritic ? `<span class="mc" title="Metacritic">${e.metacritic}</span>` : scoreBox(null)}<span><span class="name">${esc(e.title)}</span><span class="soft">${unreleased(e) ? `Out ${shortDate(e.released)}` : e.hltb ? `${e.hltb} h to beat` : 'No time yet'}${rate(e) ? `<br>${rate(e)}` : ''}</span></span></span></button>`;
 
 /* ---------- Backlog or library, never both ----------
    Logging a backlog game moves it. Playing it again later is another run in the library. */
 const ROMAN = { ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, xiii: 13, xv: 15, xvi: 16 };
 const nameKey = t => (t ?? '').replace(/[™®©]/g, '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]/g, '').replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(Boolean).map(w => ROMAN[w] ?? w).join('');
-/** Entries for the same game: same name however it's punctuated, or the same confirmed match. */
+/** Entries for the same game: same name however it's punctuated, or the same confirmed match. Years apart, a shared name is a remake. */
+const sameEra = (a, b) => !a || !b || Math.abs(Date.parse(a) - Date.parse(b)) < 730 * 864e5;
 function sameGame(g) {
   const key = nameKey(g.title), sure = g.match_state === 'matched';
-  return state.entries.filter(e => e.id !== g.id && ((key && nameKey(e.title) === key) || (sure && e.match_state === 'matched' && ((g.rawg_id && g.rawg_id === e.rawg_id) || (g.steam_id && g.steam_id === e.steam_id)))));
+  return state.entries.filter(e => e.id !== g.id && ((key && nameKey(e.title) === key && sameEra(g.released, e.released)) || (sure && e.match_state === 'matched' && ((g.rawg_id && g.rawg_id === e.rawg_id) || (g.steam_id && g.steam_id === e.steam_id)))));
 }
 const inBacklog = g => sameGame(g).find(e => e.status === 'backlog');
 const playedBefore = g => sameGame(g).filter(e => e.status !== 'backlog').sort((a, b) => order(b).localeCompare(order(a)));
@@ -184,7 +186,7 @@ function tastes() {
   const mid = usual(), t = {}; for (const e of rated(logged())) for (const g of e.genres) (t[g] ??= []).push(e.rating);
   return Object.fromEntries(Object.entries(t).map(([g, l]) => { const mean = sum(l, x => x) / l.length; return [g, { mean, n: l.length, lift: (mean - mid) * (l.length / (l.length + 4)) }]; }));
 }
-const waiting = () => state.entries.filter(e => e.status === 'backlog' && !playedBefore(e).length);
+const waiting = () => state.entries.filter(e => e.status === 'backlog' && !unreleased(e) && !playedBefore(e).length);
 function questions() {
   const count = Object.entries(tally(waiting(), e => e.genres)).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([g]) => [g, g]), owned = waiting().filter(e => e.owned).length;
   return [
@@ -220,8 +222,46 @@ function showPick() {
     <div class="row wrap"><button class="primary" data-act="start">Start playing</button><button data-open="${top.e.id}">See details</button>${list.length > 1 ? '<button data-act="quiz-next">Show me another</button>' : ''}</div>
     ${next.length ? `<div><h3>Also a good fit</h3><div class="grid two-up">${next.map(x => backTile(x.e)).join('')}</div></div>` : ''}<button class="plain" data-act="quiz">Start over</button></div>`);
 }
+/* ---------- Release radar ----------
+   Games on their way in the next year. Adding one puts it in the backlog, not owned, with its date. */
+const shortDate = iso => `${MONTHS[+iso.slice(5, 7) - 1]} ${+iso.slice(8)}${iso.slice(0, 4) === today().slice(0, 4) ? '' : `, ${iso.slice(0, 4)}`}`;
+const daysTo = iso => Math.round((Date.parse(iso) - Date.parse(today())) / 864e5);
+const countdown = n => (n <= 0 ? 'Out today' : n === 1 ? 'Tomorrow' : n < 14 ? `In ${n} days` : n < 60 ? `In ${Math.round(n / 7)} weeks` : `In ${Math.round(n / 30.4)} months`);
+const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const asGame = g => ({ title: g.name, released: g.date });
+function soonRow(g) {
+  const back = inBacklog(asGame(g)), past = back ? null : playedBefore(asGame(g))[0], [bg, , on] = inks(asGame(g));
+  return `<article class="soon"><span class="poster" style="--cover:${bg};--on:${on}"><b>${esc(g.name)}</b>${pic(g.cover ?? g.wide, true)}</span><span class="about"><b>${esc(g.name)}</b><span>${g.exact ? `${shortDate(g.date)}<span class="soft"> ${countdown(daysTo(g.date))}</span>` : esc(g.when)}</span><span class="soft small">${esc([g.platforms.join(', '), g.genres.slice(0, 2).join(', ')].filter(Boolean).join('. '))}</span></span>${back ? `<button data-open="${back.id}" class="have">In backlog</button>` : past ? `<button data-open="${past.id}" class="have">Played</button>` : `<button class="primary" data-radar="${esc(g.key)}" aria-label="Add ${esc(g.name)} to backlog">Add</button>`}</article>`;
+}
+function radarList() {
+  const r = state.radar; if (!r) return '<p class="wait">Looking at what’s coming…</p>';
+  if (r.error) return `<p class="wait">${esc(r.error)}</p>`; if (r.off) return '<p class="wait">Add a RAWG key in Cloudflare to see what’s coming.</p>';
+  const on = localGet('radar-on') ?? '', list = r.games.filter(g => g.date >= today() && (!on || g.platforms.includes(on)) && hits({ title: g.name })); if (!list.length) return '<p class="wait">Nothing here right now. Try another console.</p>';
+  if (state.awaited) return `<div class="soons">${[...list].sort((a, b) => b.awaited - a.awaited).slice(0, 50).map(soonRow).join('')}</div>`;
+  const groups = new Map(); for (const g of [...list].sort((a, b) => a.date.localeCompare(b.date) || b.awaited - a.awaited)) { const k = g.exact ? `${LONG[+g.date.slice(5, 7) - 1]} ${g.date.slice(0, 4)}` : 'No exact date yet'; groups.set(k, [...(groups.get(k) ?? []), g]); }
+  const late = groups.get('No exact date yet'); if (late) { groups.delete('No exact date yet'); groups.set('No exact date yet', late); }
+  return [...groups].map(([k, l]) => `<section><div class="year"><h2>${k}</h2><span class="soft">${plural(l.length, 'game')}</span></div><div class="soons">${l.map(soonRow).join('')}</div></section>`).join('');
+}
+const redrawRadar = () => { const el = $('#radar'); if (el) el.innerHTML = radarList(); };
+async function loadRadar() { if (state.radar && !state.radar.error) return; try { state.radar = await live.call('radar'); } catch (e) { state.radar = { error: e.message }; } redrawRadar(); }
+async function addFromRadar(button) {
+  const g = state.radar.games.find(x => x.key === button.dataset.radar), mine = localGet('radar-on') || localGet('platform'); button.disabled = true; button.textContent = 'Adding…';
+  try {
+    const e = put(await live.call('radar', 'POST', { key: g.key, platform: mine })); redrawRadar(); toast(`${g.name} is in your backlog`);
+    api.match(e.id).then(r => { put(r.entry); priceNow(r.entry); }).catch(() => {}); // better art and Steam's price, when there are any
+  } catch (e) { button.disabled = false; button.textContent = 'Add'; toast(e.message); }
+}
+const backlogTabs = () => `<div class="seg" role="group" aria-label="Show">${[['', 'My backlog'], ['1', 'Release radar']].map(([v, l]) => `<button data-soon="${v}" aria-pressed="${!!v === !!state.soon}">${l}</button>`).join('')}</div>`;
+function radarScreen() {
+  loadRadar(); const on = localGet('radar-on') ?? '';
+  return `<div class="top"><h1>Backlog</h1></div>${backlogTabs()}
+  <div class="row">${[['', 'All'], ...PLATFORMS.map(p => [p, p])].map(([v, l]) => `<button data-console="${v}" aria-pressed="${v === on}">${l}</button>`).join('')}</div>
+  <div class="row tight"><button data-awaited="" aria-pressed="${!state.awaited}">By date</button><button data-awaited="1" aria-pressed="${!!state.awaited}">Most awaited</button></div>
+  <div id="radar">${radarList()}</div>${credit()}`;
+}
 function backlogScreen() {
-  return `<div class="top"><h1>Backlog</h1><button id="owned" aria-pressed="${state.owned}">Owned only</button></div>${waiting().length > 1 ? '<button class="pick-next" data-act="quiz"><b>Pick my next game</b><span>A few quick questions, one recommendation</span></button>' : ''}
+  if (state.soon) return radarScreen();
+  return `<div class="top"><h1>Backlog</h1><button id="owned" aria-pressed="${state.owned}">Owned only</button></div>${backlogTabs()}${waiting().length > 1 ? '<button class="pick-next" data-act="quiz"><b>Pick my next game</b><span>A few quick questions, one recommendation</span></button>' : ''}
   <input id="q" type="search" placeholder="Search ${state.entries.filter(e => e.status === 'backlog').length} games" aria-label="Search the backlog" value="${esc(state.q)}">
   <div class="row">${[['mc', 'Top rated'], ['new', 'Newest'], ['beat', 'Shortest'], ['value', 'Cost per hour'], ['title', 'A to Z']].map(([v, l]) => `<button data-sort="${v}" aria-pressed="${v === state.sort}">${l}</button>`).join('')}</div>
   ${(both => (both.length ? `<section class="panel tidy"><h3>${both.length} ${both.length === 1 ? 'game is' : 'games are'} already in your library</h3><ul>${both.map(e => `<li>${esc(e.title)} <span class="soft">${history(playedBefore(e)[0])}</span></li>`).join('')}</ul><button class="primary" data-act="tidy">Remove ${both.length === 1 ? 'it' : `all ${both.length}`} from backlog</button><p class="soft small">Your library entries stay. This can’t be undone.</p></section>` : ''))(inBoth())}<div id="results">${results()}</div>${credit()}`;
@@ -373,7 +413,7 @@ function detail(id, busy, message = '') {
   <div class="big">${e.status === 'backlog' && e.rating == null ? '' : `<span>${scoreBox(e.rating)}You</span>`}<span><span class="mc">${e.metacritic ?? (busy ? '…' : '–')}</span><a href="${mcLink}" target="_blank" rel="noopener">Metacritic</a></span></div>
   ${e.genres.length ? `<div class="tags">${e.genres.map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
   <dl class="facts">${fact('Started', nice(e.started, e.precision) || e.start_year)}${fact('Finished', nice(e.finished, e.precision))}${fact('Hours', e.hours && Math.round(e.hours * 10) / 10)}${fact(e.status === 'backlog' && !e.owned ? 'Price' : 'Paid', e.price != null && `$${e.price.toFixed(2)} CAD`)}${fact('Released', nice(e.released))}${fact('Time to beat', e.hltb && `${e.hltb} h`)}${e.status === 'backlog' ? `${fact('Steam price', state.prices?.[e.id] != null && state.prices[e.id] !== e.price && (state.prices[e.id] ? `$${state.prices[e.id].toFixed(2)} CAD` : 'Free'))}${fact('Cost per hour', rate(e).replace(' an hour', ''))}` : ''}${fact('Played via', e.gamepass && 'Game Pass')}${fact('Extras', [e.completed && '100%', e.replay && 'Replay'].filter(Boolean).join(', '))}</dl>
-  ${e.status === 'backlog' && !e.hltb ? `<p class="soft">${!state.beat?.on ? 'No time to beat yet.' : state.beat.none?.includes(e.id) ? 'IGDB doesn’t have a time to beat for this one. The app checks again each month.' : 'Still looking for a time to beat.'} <a href="https://howlongtobeat.com/?q=${encodeURIComponent(e.lookup || e.title)}" target="_blank" rel="noopener">Check HowLongToBeat</a>, then add it under Edit.</p>` : ''}
+  ${e.status === 'backlog' && !e.hltb && !unreleased(e) ? `<p class="soft">${!state.beat?.on ? 'No time to beat yet.' : state.beat.none?.includes(e.id) ? 'IGDB doesn’t have a time to beat for this one. The app checks again each month.' : 'Still looking for a time to beat.'} <a href="https://howlongtobeat.com/?q=${encodeURIComponent(e.lookup || e.title)}" target="_blank" rel="noopener">Check HowLongToBeat</a>, then add it under Edit.</p>` : ''}
   ${e.notes ? `<p class="notes">${esc(e.notes)}</p>` : ''}
   ${(past => (past.length ? `<div class="links"><b>${e.status === 'backlog' ? 'Played before' : 'Other times you played it'}</b>${past.map(p => `<button class="plain" data-open="${p.id}">${history(p)}${p.rating == null ? '' : `, rated ${p.rating}`}</button>`).join('')}</div>` : ''))(playedBefore(e))}
   ${e.status !== 'backlog' && inBacklog(e) ? `<div class="links"><b>Also in your backlog</b><button class="plain" data-open="${inBacklog(e).id}">Open the backlog entry</button></div>` : ''}
@@ -552,7 +592,7 @@ async function submit(f) {
 }
 /** A backlog game logged without a price gets Steam's right away, instead of waiting for the next check. */
 async function priceNow(e) {
-  if (api.preview || e.status !== 'backlog' || e.price != null || state.prices?.[e.id] != null) return;
+  if (api.preview || e.status !== 'backlog' || e.price != null || (unreleased(e) && !e.steam_id) || state.prices?.[e.id] != null) return;
   const r = await live.call(`price?${new URLSearchParams({ name: e.lookup || e.title, ...(e.steam_id ? { steam_id: e.steam_id } : {}), ...(e.released ? { released: e.released } : {}) })}`).catch(() => null);
   if (r?.price != null) { state.prices[e.id] = r.price; refresh(e); if ($('.body', sheet)?.dataset.id === String(e.id) && !$('#entry')) detail(e.id); }
 }
@@ -646,6 +686,10 @@ document.addEventListener('click', async ev => {
     if ($('#matcher')) { const g = picked; await lookUp(id, g); } else { drawFound(''); drawLink(); suggestPrice(); }
   }
   else if (d.act === 'update') updateNow(t);
+  else if ('soon' in d) { state.soon = !!d.soon; state.q = ''; draw(); scrollTo(0, 0); }
+  else if ('console' in d) { localSet('radar-on', d.console); for (const b of $$('[data-console]')) b.setAttribute('aria-pressed', b === t); redrawRadar(); }
+  else if ('awaited' in d) { state.awaited = !!d.awaited; for (const b of $$('[data-awaited]')) b.setAttribute('aria-pressed', b === t); redrawRadar(); }
+  else if (d.radar) addFromRadar(t);
   else if (d.act === 'quiz') { quiz = { step: 0, at: 0, a: {} }; askNext(); }
   else if (d.answer) { quiz.a[questions()[quiz.step][0]] = d.answer; quiz.step++; askNext(); }
   else if (d.act === 'quiz-back') { quiz.step--; askNext(); }

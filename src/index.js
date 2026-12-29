@@ -1,6 +1,8 @@
 import { checkForUpdate, startUpdate, updateStatus, version } from './update.js';
 import { coverLink, readPicture, readRoom, readSpines, savePicture, saveRoom, saveSpines } from './cave.js';
 import { beatStatus, fillTimes } from './beat.js';
+import { comingUp } from './match.js';
+import { fromRadar, radar } from './radar.js';
 import { fillScores, scoresLeft } from './scores.js';
 import { fillPrices, prices } from './prices.js';
 import { login, logoutCookie, signedIn } from './auth.js';
@@ -76,12 +78,12 @@ async function lookUp(env, entry, picked) {
   else found = await autoMatch(env, entry);
   if (found.guess && entry.match_state === 'matched') found = { candidates: found.candidates }; // you settled this one, so only a sure match may add to it
   let looked = 1; // whether the search for titled art got an answer
-  if (found.game && !found.game.extra) {
+  if (found.game && !found.game.extra && (found.game.steam_id || !comingUp(entry))) { // before release, a search by name alone may find the original of a remake
     try { const best = await titledArt({ names: [found.game.name], steam_id: found.game.steam_id, released: found.game.released }); if (best.art) found.game = { ...found.game, ...best, titled: true }; }
     catch (e) { looked = 0; console.error('titled art failed', entry.title, e?.message); }
   }
   const fields = found.game ? applyMatch(entry, found.game, !!picked, found.guess) : { match_state: entry.match_state === 'matched' ? 'matched' : 'review' };
-  if (found.game && !found.guess && (picked || entry.hltb == null)) { // a bonus: never let it fail the lookup
+  if (found.game && !found.guess && !comingUp(entry) && (picked || entry.hltb == null)) { // a bonus: never let it fail the lookup
     const hours = await timeToBeat(env, found.game.name, found.game.released ?? playedBy(entry)).catch(e => { console.error('time to beat failed', entry.title, e?.message); return null; });
     if (hours) fields.hltb = hours;
   }
@@ -107,7 +109,7 @@ async function noMatch(env, entry) {
 
 /** Swap a plain screenshot for art with the title in it. Touches nothing else. */
 async function upgradeArt(env, entry) {
-  const best = canReplaceArt(entry.art_url) ? await titledArt({ names: [entry.lookup || entry.title, entry.rawg_slug?.replaceAll('-', ' ')], steam_id: entry.steam_id, released: entry.released }) : {};
+  const best = canReplaceArt(entry.art_url) && (entry.steam_id || !comingUp(entry)) ? await titledArt({ names: [entry.lookup || entry.title, entry.rawg_slug?.replaceAll('-', ' ')], steam_id: entry.steam_id, released: entry.released }) : {};
   await update(env, entry.id, { art_pass: 1, ...(best.art ? { art_url: best.art, steam_id: best.steam_id } : {}) });
 }
 
@@ -187,6 +189,12 @@ async function api(req, env) {
   }
   if (path === '/api/version' && method === 'GET') return json({ version });
   if (path === '/api/update' && method === 'POST') { const wrong = await startUpdate(env); if (wrong) throw new Bad(wrong, 502); return json({ ok: true }); }
+  if (path === '/api/radar' && method === 'GET') return json(await radar(env));
+  if (path === '/api/radar' && method === 'POST') {
+    const { key, platform } = await body(), f = typeof key === 'string' ? await fromRadar(env, key, platform) : null; if (!f) throw new Bad('That game isn’t on the radar any more. Reload and try again.', 404);
+    const keys = Object.keys(f), r = await env.DB.prepare(`INSERT INTO entries (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).bind(...keys.map(k => f[k])).run();
+    return json(await get(env, r.meta.last_row_id), 201);
+  }
   if (path === '/api/scores' && method === 'POST') return json({ found: await fillScores(env, 3), left: await scoresLeft(env) });
   if (path === '/api/times' && method === 'POST') { const found = await fillTimes(env, 4, 350); return json({ found, beat: await beatStatus(env) }); }
   if (path === '/api/backup' && method === 'POST') {

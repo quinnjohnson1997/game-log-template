@@ -242,3 +242,25 @@ test('missing scores come from Wikipedia, for the right game and console, and yo
   const { entries } = (await c.call('entries')).data, of = t => entries.find(e => e.id === ids[t]).metacritic; net.wiki = null;
   assert.deepEqual([of('Control Resonant'), of('Dead Space'), of('Metroid: Dread'), of('Nobody Wrote This'), of('Not Out Yet'), of('Mine')], [82, 87, 88, null, null, 55]);
 });
+test('release radar: IGDB when connected, RAWG otherwise, kept for a day, and games can be added', async () => {
+  const day = n => Math.floor(Date.now() / 1000 / 86400) * 86400 + n * 86400, iso = n => new Date(day(n) * 1000).toISOString().slice(0, 10);
+  net.soon = [{ id: 1, name: 'Judas', first_release_date: day(40), hypes: 90, cover: { image_id: 'co1' }, artworks: [{ image_id: 'ar1' }], genres: [{ name: 'Role-playing (RPG)' }, { name: 'Tactical' }], platforms: [{ name: 'PC (Microsoft Windows)' }, { name: 'Xbox Series X|S' }], release_dates: [{ date: day(40), human: 'Feb 07, 2027' }] },
+    { id: 2, name: 'Someday', first_release_date: day(200), hypes: 5, platforms: [{ name: 'Nintendo Switch 2' }], release_dates: [{ date: day(200), human: 'Q3 2027' }] }, { id: 3, name: 'Phone Game', first_release_date: day(9), platforms: [{ name: 'iOS' }] }];
+  net.soonRawg = [{ id: 7, name: 'From Rawg', released: iso(20), background_image: 'https://media.rawg.io/a.jpg', added: 12, genres: [{ name: 'Action' }], platforms: [{ platform: { name: 'PlayStation 5' } }] }];
+  const c = await client({ TWITCH_CLIENT_ID: 'id', TWITCH_CLIENT_SECRET: 's', RAWG_KEY: 'k' }); assert.equal((await c.call('radar')).status, 401); await c.signIn();
+  const old = (await c.call('entries', 'POST', { title: 'JUDAS', status: 'backlog' })).data.id; await c.env.DB.prepare('UPDATE entries SET released = ? WHERE id = ?').bind(iso(300), old).run();
+  const { games } = (await c.call('radar')).data; assert.deepEqual(games.map(g => [g.name, g.exact, g.when, g.platforms, g.genres]), [['Judas', true, null, ['Xbox', 'PC'], ['RPG', 'Strategy']], ['Someday', false, 'Q3 2027', ['Nintendo Switch'], []]]);
+  assert.equal((await c.call('entries')).data.entries.find(e => e.id === old).released, iso(40)); // a date that moved
+  net.calls.length = 0; await c.call('radar'); assert.equal(net.calls.length, 0);
+  const e = (await c.call('radar', 'POST', { key: 'i1', platform: 'PC' })).data; assert.deepEqual([e.title, e.status, e.owned, e.platform, e.released, e.genres, e.art_url, e.price], ['Judas', 'backlog', 0, 'PC', iso(40), ['RPG', 'Strategy'], 'https://images.igdb.com/igdb/image/upload/t_720p/ar1.jpg', null]);
+  assert.equal((await c.call('radar', 'POST', { key: 'nope' })).status, 404); assert.equal((await c.call('radar', 'POST', {})).status, 404);
+  const plain = await client({ RAWG_KEY: 'k' }); await plain.signIn(); assert.deepEqual((await plain.call('radar')).data.games.map(g => [g.name, g.platforms]), [['From Rawg', ['PlayStation']]]);
+  net.soon = null; const down = await client({ TWITCH_CLIENT_ID: 'id', TWITCH_CLIENT_SECRET: 's', RAWG_KEY: 'k' }); await down.signIn(); assert.equal((await down.call('radar')).data.games[0].name, 'From Rawg');
+  const none = await client(); await none.signIn(); assert.equal((await none.call('radar')).data.off, true); net.soonRawg = null;
+});
+test('a remake on its way doesn’t pick up the original’s details', async () => {
+  const soon = new Date(Date.now() + 60 * 864e5), g = { name: 'Metroid Dread' }; net.soon = [{ id: 9, name: g.name, first_release_date: Math.floor(soon / 1000), hypes: 50, cover: { image_id: 'co9' }, genres: [{ name: 'Adventure' }], platforms: [{ name: 'PlayStation 5' }] }];
+  const c = await client({ TWITCH_CLIENT_ID: 'id', TWITCH_CLIENT_SECRET: 's', RAWG_KEY: 'k' }); await c.signIn(); await c.call('radar');
+  const added = (await c.call('radar', 'POST', { key: 'i9' })).data, { entry } = (await c.call(`entries/${added.id}/match`, 'POST', {})).data; net.soon = null;
+  assert.deepEqual([entry.metacritic, entry.rawg_id, entry.hltb, entry.released, entry.match_state, entry.art_url], [null, null, null, soon.toISOString().slice(0, 10), 'matched', added.art_url]);
+});

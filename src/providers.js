@@ -1,5 +1,5 @@
 // Game lookups. RAWG (free key) covers every console. Steam needs no key and fills gaps.
-import { rank, similarity, CONFIDENT } from './match.js';
+import { rank, similarity, CONFIDENT, sameEra } from './match.js';
 import { extraByName, searchExtras } from './extras.js';
 
 async function getJson(url) {
@@ -17,6 +17,14 @@ const fromRawg = g => ({
   platforms: (g.platforms ?? []).map(p => p.platform?.name).filter(Boolean),
   rawg_id: g.id, rawg_slug: g.slug, steam_id: null,
 });
+/** The most awaited games between two dates, for the release radar. */
+export async function rawgUpcoming(env, from, to) {
+  const out = []; for (const page of [1, 2, 3]) {
+    const r = await getJson(`https://api.rawg.io/api/games?${new URLSearchParams({ key: env.RAWG_KEY, dates: `${from},${to}`, ordering: '-added', platforms: '4,7,18,1,187,186', page_size: 40, page })}`);
+    out.push(...(r.results ?? []).filter(g => g.released).map(g => ({ ...fromRawg(g), id: g.id, tba: g.tba, added: g.added }))); if (!r.next) break;
+  }
+  return out;
+}
 async function rawgSearch(env, q) {
   if (!env.RAWG_KEY) return [];
   const p = new URLSearchParams({ key: env.RAWG_KEY, search: q, page_size: '8' });
@@ -60,7 +68,7 @@ async function steamById(id) {
 /* Steam's "main capsule" must carry the game's logo, and at 616x353 it is exactly the shape of a case.
    RAWG's pictures are often plain screenshots, so this is the first choice for every game Steam sells. */
 const CAPSULE = /\/capsule_616x353/;
-const LOOKED_UP = /^https:\/\/(media\.rawg\.io|[a-z0-9.-]+\.steamstatic\.com)\//;
+const LOOKED_UP = /^https:\/\/(media\.rawg\.io|images\.igdb\.com|[a-z0-9.-]+\.steamstatic\.com)\//;
 export const isTitled = u => CAPSULE.test(u ?? '');
 export const canReplaceArt = u => u == null || (LOOKED_UP.test(u) && !isTitled(u)); // a link you pasted is yours
 const steamFile = (a, file) => https(`https://shared.akamai.steamstatic.com/store_item_assets/${a.asset_url_format.replace('${FILENAME}', () => file)}`);
@@ -146,21 +154,22 @@ export const GUESS = 0.6;
 /** Automatic lookup. RAWG first, Steam only for what's missing.
     Returns {game} when sure, {game, guess, candidates} for a best guess, {candidates} when nothing is close. */
 export async function autoMatch(env, entry) {
-  const query = entry.lookup || entry.title, before = playedBy(entry), errors = [], seen = [];
+  const query = entry.lookup || entry.title, before = playedBy(entry), errors = [], seen = [], fits = g => sameEra(entry.released, g?.released);
   const extra = extraByName(query); if (extra && !entry.rawg_id && !entry.steam_id) return { game: extra };
   const attempt = async work => { try { return await work(); } catch (e) { errors.push(String(e?.message ?? e)); return null; } };
   let game = entry.rawg_id || entry.steam_id ? await attempt(() => details(env, entry)) : null;
   if (complete(game)) return { game };
 
   if (!entry.rawg_id) {
-    const found = rank(query, (await attempt(() => rawgSearch(env, query))) ?? [], before);
+    const found = rank(query, (await attempt(() => rawgSearch(env, query))) ?? [], before).filter(fits);
     if (found[0]?.score >= CONFIDENT) game = combine(game, found[0]);
     seen.push(...found);
   }
   if (!complete(game) && !game?.steam_id) {
     const found = rank(query, (await attempt(() => steamSearch(query))) ?? [], before);
-    if (found[0]?.score >= CONFIDENT) game = combine(game, combine(await attempt(() => details(env, found[0])), found[0]));
-    seen.push(...found);
+    const full = found[0]?.score >= CONFIDENT ? combine(await attempt(() => details(env, found[0])), found[0]) : null;
+    if (full && fits(full)) game = combine(game, full);
+    if (!full || fits(full)) seen.push(...found);
   }
   if (game) return { game };
   if (errors.length) throw new Error(errors.join('; ')); // a source was down, so try again later rather than guess
@@ -196,7 +205,7 @@ async function igdbToken(env) {
   token = { value: t.access_token, until: Date.now() + (t.expires_in - 300) * 1000 };
   return token.value;
 }
-async function igdb(env, path, body) {
+export async function igdb(env, path, body) {
   const res = await fetch(`https://api.igdb.com/v4/${path}`, {
     method: 'POST', body, signal: AbortSignal.timeout(8000),
     headers: { 'client-id': env.TWITCH_CLIENT_ID, authorization: `Bearer ${await igdbToken(env)}`, accept: 'application/json' },

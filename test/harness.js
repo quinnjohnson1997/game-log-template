@@ -45,6 +45,7 @@ globalThis.fetch = async (input, init) => {
     if (!asked.data_request.include_assets) return Response.json({ response: { store_items: asked.ids.map(({ appid }) => ({ appid, success: 1, ...{ 1145350: { best_purchase_option: { final_price_in_cents: '2339', formatted_final_price: 'C$ 23.39', original_price_in_cents: '3899', discount_pct: 40 } }, 1693980: { best_purchase_option: { final_price_in_cents: '7999', formatted_final_price: 'C$ 79.99' } }, 570: { is_free: true }, 47780: { best_purchase_option: { final_price_in_cents: '1999', formatted_final_price: '$19.99' } } }[appid] })) } });
     return Response.json({ response: { store_items: [{ appid, success: 1, assets: { asset_url_format: `steam/apps/${appid}/\${FILENAME}?t=1`, main_capsule: 'abc/capsule_616x353.jpg', library_capsule: 'abc/library_600x900.jpg', library_capsule_2x: 'abc/library_600x900_2x.jpg' } }] } });
   }
+  if (u.pathname === '/api/games' && u.searchParams.has('dates')) return Response.json({ results: net.soonRawg ?? [], next: null });
   if (u.pathname === '/api/games') return Response.json({ results: RAWG.filter(g => words(u.searchParams.get('search')).some(w => g.name.toLowerCase().includes(w))) });
   if (/^\/api\/games\/\d+$/.test(u.pathname)) return Response.json(RAWG.find(g => u.pathname.endsWith(`/${g.id}`)));
   // shapes from api-docs.igdb.com
@@ -53,6 +54,7 @@ globalThis.fetch = async (input, init) => {
     if (init.headers.authorization !== 'Bearer tok') return new Response('', { status: 401 });
     if (net.igdbDown) return new Response('', { status: 500 });
     if (net.igdbBad && init.body.includes(net.igdbBad)) return new Response('', { status: 400 });
+    if (/first_release_date >/.test(init.body)) return net.soon ? Response.json(net.soon) : new Response('', { status: 400 });
     if (u.pathname.endsWith('/games')) return Response.json([{ id: 7, name: 'Hades', first_release_date: 1600300800 }, { id: 8, name: 'Hades II', first_release_date: 1758758400 }, { id: 9, name: 'Astro Bot', first_release_date: 1725580800, cover: { id: 1, image_id: 'co8abc' } }]);
     return Response.json(/game_id = 8;/.test(init.body) ? [{ id: 1, hastily: 79200, normally: 126000 }] : []);
   }
