@@ -372,8 +372,8 @@ function detail(id, busy, message = '') {
   <h2>${esc(e.title)}</h2>${message ? `<p class="err">${esc(message)}</p>` : ''}
   <div class="big">${e.status === 'backlog' && e.rating == null ? '' : `<span>${scoreBox(e.rating)}You</span>`}<span><span class="mc">${e.metacritic ?? (busy ? '…' : '–')}</span><a href="${mcLink}" target="_blank" rel="noopener">Metacritic</a></span></div>
   ${e.genres.length ? `<div class="tags">${e.genres.map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
-  <dl class="facts">${fact('Started', nice(e.started, e.precision) || e.start_year)}${fact('Finished', nice(e.finished, e.precision))}${fact('Hours', e.hours && Math.round(e.hours * 10) / 10)}${fact('Paid', e.price != null && `$${e.price.toFixed(2)} CAD`)}${fact('Released', nice(e.released))}${fact('Time to beat', e.hltb && `${e.hltb} h`)}${e.status === 'backlog' ? `${fact('Steam price', state.prices?.[e.id] != null && (state.prices[e.id] ? `$${state.prices[e.id].toFixed(2)} CAD` : 'Free'))}${fact('Cost per hour', rate(e).replace(' an hour', ''))}` : ''}${fact('Played via', e.gamepass && 'Game Pass')}${fact('Extras', [e.completed && '100%', e.replay && 'Replay'].filter(Boolean).join(', '))}</dl>
-  ${e.status === 'backlog' && !e.hltb ? `<p class="soft">No time to beat yet. <a href="https://howlongtobeat.com/?q=${encodeURIComponent(e.lookup || e.title)}" target="_blank" rel="noopener">Check HowLongToBeat</a>, then add it under Edit.</p>` : ''}
+  <dl class="facts">${fact('Started', nice(e.started, e.precision) || e.start_year)}${fact('Finished', nice(e.finished, e.precision))}${fact('Hours', e.hours && Math.round(e.hours * 10) / 10)}${fact(e.status === 'backlog' && !e.owned ? 'Price' : 'Paid', e.price != null && `$${e.price.toFixed(2)} CAD`)}${fact('Released', nice(e.released))}${fact('Time to beat', e.hltb && `${e.hltb} h`)}${e.status === 'backlog' ? `${fact('Steam price', state.prices?.[e.id] != null && state.prices[e.id] !== e.price && (state.prices[e.id] ? `$${state.prices[e.id].toFixed(2)} CAD` : 'Free'))}${fact('Cost per hour', rate(e).replace(' an hour', ''))}` : ''}${fact('Played via', e.gamepass && 'Game Pass')}${fact('Extras', [e.completed && '100%', e.replay && 'Replay'].filter(Boolean).join(', '))}</dl>
+  ${e.status === 'backlog' && !e.hltb ? `<p class="soft">${!state.beat?.on ? 'No time to beat yet.' : state.beat.none?.includes(e.id) ? 'IGDB doesn’t have a time to beat for this one. The app checks again each month.' : 'Still looking for a time to beat.'} <a href="https://howlongtobeat.com/?q=${encodeURIComponent(e.lookup || e.title)}" target="_blank" rel="noopener">Check HowLongToBeat</a>, then add it under Edit.</p>` : ''}
   ${e.notes ? `<p class="notes">${esc(e.notes)}</p>` : ''}
   ${(past => (past.length ? `<div class="links"><b>${e.status === 'backlog' ? 'Played before' : 'Other times you played it'}</b>${past.map(p => `<button class="plain" data-open="${p.id}">${history(p)}${p.rating == null ? '' : `, rated ${p.rating}`}</button>`).join('')}</div>` : ''))(playedBefore(e))}
   ${e.status !== 'backlog' && inBacklog(e) ? `<div class="links"><b>Also in your backlog</b><button class="plain" data-open="${inBacklog(e).id}">Open the backlog entry</button></div>` : ''}
@@ -426,12 +426,12 @@ async function suggestPrice() {
   const f = $('#entry'), note = $('#price-note'); if (!note || f.price.dataset.mine) return;
   const same = found.find(g => nameKey(g.name) === nameKey(f.title.value)), g = picked ?? same, as = g && { ...g, title: g.name, match_state: 'matched' };
   const set = (price, why = '') => { f.price.value = price ?? ''; note.textContent = why; note.hidden = !why; };
-  if (!g || f.gamepass.checked || f.replay.checked || (f.status.value === 'backlog' && !f.owned.checked) || playedBefore(as).length) return set(null);
+  if (!g || f.gamepass.checked || f.replay.checked || playedBefore(as).length) return set(null);
   const back = inBacklog(as); if (back?.price != null) return set(back.price, 'The price on your backlog entry.');
   const key = String(g.steam_id ?? g.name); if (!priceTags.has(key)) priceTags.set(key, live.call(`price?${new URLSearchParams({ name: g.name, ...(g.steam_id ? { steam_id: g.steam_id } : {}), ...(g.released ? { released: g.released } : {}) })}`).then(r => r.price).catch(() => { priceTags.delete(key); return null; }));
   const price = await priceTags.get(key), now = picked ?? found.find(x => nameKey(x.name) === nameKey(f.title.value));
   if (!f.isConnected || f.price.dataset.mine || now !== g || f.gamepass.checked || f.replay.checked) return;
-  set(price, price == null ? '' : price ? 'Steam’s full price in Canadian dollars. Change it if you paid something else.' : 'Free on Steam.');
+  set(price, price == null ? '' : !price ? 'Free on Steam.' : f.status.value === 'backlog' && !f.owned.checked ? 'Steam’s full price in Canadian dollars. Used for cost per hour, and not counted as spent while it’s in your backlog.' : 'Steam’s full price in Canadian dollars. Change it if you paid something else.');
 }
 function drawFound(msg) { const box = $('#found'); if (box) box.innerHTML = msg ? `<p class="soft">${esc(msg)}</p>` : (picked ? [hit(picked, found.indexOf(picked), true)] : found.slice(0, 5).map((g, i) => hit(g, i))).join('') + (picked ? '<button type="button" class="plain" id="unpick" style="justify-self:start">Pick a different one</button>' : ''); }
 function matchSheet(id, results) {
@@ -550,12 +550,18 @@ async function submit(f) {
   if (id != null) { detail(id); toast('Saved'); return; }
   await lookUp(saved.id, pick);
 }
+/** A backlog game logged without a price gets Steam's right away, instead of waiting for the next check. */
+async function priceNow(e) {
+  if (api.preview || e.status !== 'backlog' || e.price != null || state.prices?.[e.id] != null) return;
+  const r = await live.call(`price?${new URLSearchParams({ name: e.lookup || e.title, ...(e.steam_id ? { steam_id: e.steam_id } : {}), ...(e.released ? { released: e.released } : {}) })}`).catch(() => null);
+  if (r?.price != null) { state.prices[e.id] = r.price; refresh(e); if ($('.body', sheet)?.dataset.id === String(e.id) && !$('#entry')) detail(e.id); }
+}
 async function lookUp(id, pick) {
   detail(id, true);
   const here = () => sheet.open && $('.body', sheet)?.dataset.id === String(id);
   try {
     const r = await api.match(id, pick ? { rawg_id: pick.rawg_id, steam_id: pick.steam_id, extra: pick.extra } : {});
-    put(r.entry); draw();
+    put(r.entry); draw(); priceNow(r.entry);
     if (!here()) return;
     if (r.candidates?.length) { matchSheet(id, r.candidates); toast('Logged. Which one is it?'); }
     else if (r.candidates) detail(id, false, 'Logged, but no match turned up. Try another spelling with “Find art and score”.');
