@@ -192,3 +192,13 @@ test('the add form can ask for a game’s full Steam price, by id or by name', a
   assert.equal(await price({ steam_id: 1145350 }), 38.99); assert.equal(await price({ name: 'Hades II' }), 38.99); assert.equal(await price({ steam_id: 570 }), 0); assert.equal(await price({ steam_id: 47780 }), null); // US dollars: not used
   assert.equal(await price({ name: 'Zzyzx Unheard Of' }), null); assert.equal(await price({}), null);
 });
+test('a copy says when the template has moved on, and can start its own update', async () => {
+  const later = { version: 999, news: ['New thing', 5] }, notice = async c => (await c.call('entries')).data.update; net.latest = later;
+  const plain = await client(); await plain.signIn(); assert.equal(await notice(plain), null); await tick(plain.env, '2026-12-29T05:02:00Z');
+  assert.deepEqual(await notice(plain), { version: 999, news: ['New thing'], button: false, link: 'https://github.com/quinnjohnson1997/game-log-template#turn-on-updates' }); assert.equal((await plain.call('update', 'POST', {})).status, 502);
+  const c = await client({ UPDATE_REPO: 'pal/game-log', UPDATE_TOKEN: ' good ' }); assert.equal((await c.call('update', 'POST', {})).status, 401); await c.signIn(); await tick(c.env, '2026-12-29T05:02:00Z');
+  assert.equal((await notice(c)).button, true); assert.equal((await c.call('update', 'POST', {})).status, 200); assert.equal(net.dispatched, '/repos/pal/game-log/actions/workflows/update.yml/dispatches');
+  assert.ok(!JSON.stringify((await c.call('entries')).data).includes('good')); // the token never leaves the server
+  const lost = await client({ UPDATE_REPO: 'pal/lost', UPDATE_TOKEN: 'good' }); await lost.signIn(); assert.match((await lost.call('update', 'POST', {})).data.error, /can’t find the updater/);
+  net.latest = { version: 1 }; const now = await client(); await now.signIn(); await tick(now.env, '2026-12-29T05:02:00Z'); assert.equal(await notice(now), null); net.latest = null;
+});

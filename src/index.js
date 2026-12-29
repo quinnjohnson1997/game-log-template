@@ -1,3 +1,4 @@
+import { checkForUpdate, startUpdate, updateStatus, version } from './update.js';
 import { beatStatus, fillTimes } from './beat.js';
 import { fillPrices, prices } from './prices.js';
 import { login, logoutCookie, signedIn } from './auth.js';
@@ -112,6 +113,7 @@ async function upgradeArt(env, entry) {
 async function fillInBackground(env, hourly) {
   if (!env.APP_PASSWORD) return;
   await ensureSetup(env);
+  await checkForUpdate(env).catch(e => console.error('update check failed', e?.message));
   await fillPrices(env).catch(e => console.error('prices failed', e?.message)); // one request a week for the whole backlog
   const batch = hasIgdb(env) ? 4 : 6; // keeps well inside the free plan's 50 requests a run
   let { results } = await env.DB.prepare("SELECT * FROM entries WHERE match_state = 'pending' ORDER BY checked_at, id LIMIT ?").bind(batch).all();
@@ -147,7 +149,7 @@ function csv(rows) {
 }
 
 // a space or line break pasted along with a secret shouldn't lock you out
-const clean = env => ({ ...env, APP_PASSWORD: env.APP_PASSWORD?.trim(), RAWG_KEY: env.RAWG_KEY?.trim(), BACKUP_TOKEN: env.BACKUP_TOKEN?.trim(), TWITCH_CLIENT_ID: env.TWITCH_CLIENT_ID?.trim(), TWITCH_CLIENT_SECRET: env.TWITCH_CLIENT_SECRET?.trim() });
+const clean = env => ({ ...env, APP_PASSWORD: env.APP_PASSWORD?.trim(), RAWG_KEY: env.RAWG_KEY?.trim(), BACKUP_TOKEN: env.BACKUP_TOKEN?.trim(), TWITCH_CLIENT_ID: env.TWITCH_CLIENT_ID?.trim(), TWITCH_CLIENT_SECRET: env.TWITCH_CLIENT_SECRET?.trim(), UPDATE_REPO: env.UPDATE_REPO?.trim(), UPDATE_TOKEN: env.UPDATE_TOKEN?.trim() });
 
 async function runBackup(env) {
   const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
@@ -178,8 +180,10 @@ async function api(req, env) {
 
   if (path === '/api/entries' && method === 'GET') {
     const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
-    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), prices: await prices(env), backup: await backupStatus(env) });
+    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), prices: await prices(env), update: await updateStatus(env), backup: await backupStatus(env) });
   }
+  if (path === '/api/version' && method === 'GET') return json({ version });
+  if (path === '/api/update' && method === 'POST') { const wrong = await startUpdate(env); if (wrong) throw new Bad(wrong, 502); return json({ ok: true }); }
   if (path === '/api/times' && method === 'POST') { const found = await fillTimes(env, 4, 350); return json({ found, beat: await beatStatus(env) }); }
   if (path === '/api/backup' && method === 'POST') {
     if (!hasBackup(env)) throw new Bad('Backups aren’t set up yet.');

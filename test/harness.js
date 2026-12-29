@@ -27,11 +27,13 @@ globalThis.fetch = async (input, init) => {
   }
   if (u.hostname === 'api.github.com') { // the parts of GitHub's contents API that backups use
     if (init.headers.authorization !== 'Bearer good') return new Response('{}', { status: 401 });
+    if (u.pathname.includes('/actions/')) { net.dispatched = u.pathname; return new Response(null, { status: u.pathname.includes('/lost/') ? 404 : 204 }); }
     const name = u.pathname.split('/contents/')[1], sha = t => createHash('sha1').update(`blob ${t.length}\0`).update(t).digest('hex');
     if (init.method !== 'PUT') return repo[name] ? Response.json({ sha: sha(repo[name]) }) : new Response('{}', { status: 404 });
     const b = JSON.parse(init.body); if (repo[name] && b.sha !== sha(repo[name])) return new Response('{}', { status: 409 });
     repo[name] = Buffer.from(b.content, 'base64'); net.saves = (net.saves ?? 0) + 1; return Response.json({}, { status: 201 });
   }
+  if (u.hostname === 'raw.githubusercontent.com') return net.latest ? Response.json(net.latest) : new Response('', { status: 404 });
   if (u.hostname === 'pics.test') return new Response('x', { headers: { 'content-type': u.pathname.endsWith('.svg') ? 'image/svg+xml' : 'image/jpeg' } });
   if (u.pathname === '/IStoreBrowseService/GetItems/v1/') {
     const asked = JSON.parse(u.searchParams.get('input_json')), { appid } = asked.ids[0];

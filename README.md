@@ -46,6 +46,16 @@ Do this once, or your copy stays as it is today. Cloudflare's button can't set i
 New versions then arrive by themselves, about once a day. To get one right away, open **Actions** in your copy, choose
 **Update Game Log**, then **Run workflow**.
 
+#### Add an Update button to the app (optional)
+
+The app tells you when there's a new version. With this, one tap in the app installs it.
+
+1. Make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for your copy only, with
+   Actions set to Read and write.
+2. In Cloudflare, next to `APP_PASSWORD`, add `UPDATE_TOKEN` with the token, and `UPDATE_REPO` with
+   `your-github-name/game-log`, whatever your copy is called.
+3. Publish again.
+
 This runs new code from whoever shared the app with you, in your app, without asking first, so only turn it on if you
 trust them. Your games, password and keys stay in your own Cloudflare account and `wrangler.jsonc` is left alone, but any
 changes you made to the app's other files are replaced. To stop updates, delete `.github/workflows/update.yml`.

@@ -130,6 +130,20 @@ function homeYear() {
   const pick = years.includes(state.year) ? state.year : [...years].reverse().find(y => y <= now && inYear(y).length) ?? now;
   return { y: pick, i: years.indexOf(pick), years };
 }
+/** Shown on Home and Stats when the shared template has moved on. */
+function updateNotice() {
+  const u = state.update; if (!u) return '';
+  return `<section class="panel update" id="update"><h3>An update is ready</h3>${u.news.length ? `<ul>${u.news.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}${u.button ? '<button class="primary" data-act="update">Update now</button>' : `<a class="button" href="${esc(u.link)}" target="_blank" rel="noopener">Update on GitHub</a>`}<p class="soft small" role="status">${u.button ? 'Takes about two minutes. Your games stay as they are.' : 'Your games stay as they are.'}</p></section>`;
+}
+/** Start it, then wait for the new version to be the one answering. */
+async function updateNow(button) {
+  const say = text => { for (const p of $$('#update [role=status]')) p.textContent = text; }; button.disabled = true; button.textContent = 'Updating…';
+  try {
+    await live.call('update', 'POST', {}); say('Updating. The app will reload by itself in about two minutes.');
+    for (let i = 0; i < 48; i++) { await new Promise(r => setTimeout(r, 10000)); const v = await live.call('version').catch(() => null); if (v?.version >= state.update.version) { location.reload(); return; } }
+    throw new Error('This is taking longer than usual. Open the app again in a few minutes.');
+  } catch (e) { say(e.message); button.disabled = false; button.textContent = 'Update now'; }
+}
 function homeScreen() {
   const waiting = state.entries.filter(e => e.match_state === 'pending').length;
   const { y, i, years } = homeYear(), list = inYear(y).sort((a, b) => order(a).localeCompare(order(b)) || a.id - b.id);
@@ -137,7 +151,7 @@ function homeScreen() {
   const step = (to, label, d) => `<button data-year="${to ?? ''}" aria-label="${label}" ${to ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
   return `<header class="hero"><div class="brand"><img src="brand/mark.svg" alt="" width="44" height="44"><h1><img src="brand/word.svg" alt="Game Log" width="136" height="30"></h1><div class="yearpick">${step(years[i - 1], 'Previous year', 'M15 5l-7 7 7 7')}<h2>${y}</h2>${step(years[i + 1], 'Next year', 'M9 5l7 7-7 7')}</div></div>
     ${list.length ? `<div id="shelf" class="shelf">${list.map(spine).join('')}</div>
-    <div class="scrub" ${list.length < 2 ? 'hidden' : ''}><input id="scrub" type="range" min="0" max="${list.length - 1}" step="0.01" value="${list.length - 1}" aria-label="Browse the shelf. Press Enter to open a game."></div>` : `<div class="plank"></div><p class="bare-note">Nothing on the ${y} shelf yet. Tap + to add your first game.</p>`}</header>${api.preview ?? `<p id="filling" class="filling" role="status" ${waiting ? '' : 'hidden'}>${fillText(waiting)}</p>`}${nowPlaying()}
+    <div class="scrub" ${list.length < 2 ? 'hidden' : ''}><input id="scrub" type="range" min="0" max="${list.length - 1}" step="0.01" value="${list.length - 1}" aria-label="Browse the shelf. Press Enter to open a game."></div>` : `<div class="plank"></div><p class="bare-note">Nothing on the ${y} shelf yet. Tap + to add your first game.</p>`}</header>${api.preview ?? `<p id="filling" class="filling" role="status" ${waiting ? '' : 'hidden'}>${fillText(waiting)}</p>`}${updateNotice()}${nowPlaying()}
   <dl class="nums">${num('Games', list.length, `${finishedIn(y)} finished`)}${num('Average rating', avg(rated(list)), `${rated(list).length} rated`)}${num('Average length', timed.length ? `${Math.round(sum(timed, e => e.hours) / timed.length)} h` : '–', timed.length ? `From ${timed.length} finished ${timed.length === 1 ? 'game' : 'games'}` : 'Needs hours on finished games')}${num('Hours played', sum(list, e => e.hours) ? Math.round(sum(list, e => e.hours)).toLocaleString('en-CA') : '–', sum(list, e => e.price) ? `${money(sum(list, e => e.price))} spent` : '')}</dl>
   <div class="stats"><section><h2>Genre mix</h2>${genres.length ? `${bars(genres, tagged.length)}<p class="soft small">${tagged.length < list.length ? `From the ${tagged.length} of ${list.length} games with genres so far. ` : ''}A game can count in more than one.</p>` : '<p class="soft">No genres for this year yet.</p>'}</section>
   <section id="monthly">${monthly(list)}</section></div>${credit()}`;
@@ -177,7 +191,7 @@ function statsScreen() {
   const dist = tally(list, e => (e.rating == null ? null : Math.floor(e.rating)));
   const both = list.filter(e => e.rating != null && e.metacritic).map(e => ({ e, gap: e.rating - e.metacritic / 10 })).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)).slice(0, 6);
   const pending = state.entries.filter(e => e.match_state === 'pending').length, review = state.entries.filter(e => e.match_state === 'review');
-  return `${reviewBanner()}<div class="top"><h1>All time</h1></div>
+  return `${reviewBanner()}<div class="top"><h1>All time</h1></div>${updateNotice()}
   <dl class="nums">${num('Games', list.length)}${num('Finished', list.filter(e => e.status === 'finished').length)}${num('Average rating', avg(rated(list)))}${num('Average length', timed.length ? `${Math.round(sum(timed, e => e.hours) / timed.length)} h` : '–')}${num('Spent', money(sum(list, e => e.price)))}${num('On Game Pass', list.filter(e => e.gamepass).length)}</dl>
   <div class="stats"><section class="wide"><h2>Year by year</h2><div class="scroll"><table><thead><tr><th>Year</th><th>Games</th><th>Done</th><th>Avg</th><th>Hours</th><th>Spent</th></tr></thead><tbody>${years.map(y => { const g = inYear(y); return `<tr><td><button data-year="${y}">${y}</button></td><td>${g.length}</td><td>${finishedIn(y)}</td><td>${avg(rated(g))}</td><td>${Math.round(sum(g, e => e.hours)) || '–'}</td><td>${sum(g, e => e.price) ? money(sum(g, e => e.price)) : '–'}</td></tr>`; }).join('')}</tbody></table></div><p class="soft small">Tap a year to see its shelf.</p></section>
   <section><h2>Genres</h2>${genres.length ? bars(genres) : '<p class="soft">No genres yet.</p>'}${tagged < list.length ? `<p class="soft small">${tagged} of ${list.length} games have genres so far.</p>` : ''}</section>
@@ -569,6 +583,7 @@ document.addEventListener('click', async ev => {
     picked = found[+d.hit];
     if ($('#matcher')) { const g = picked; await lookUp(id, g); } else { drawFound(''); drawLink(); suggestPrice(); }
   }
+  else if (d.act === 'update') updateNow(t);
   else if (d.act === 'edit') form(id);
   else if (d.act === 'match') matchSheet(id);
   else if (d.act === 'none') { t.disabled = true; try { const e = put((await api.match(id, { none: true })).entry); refresh(e); detail(id); toast('Cleared. Add your own art under Edit.'); } catch (e) { toast(e.message); t.disabled = false; } }
@@ -806,7 +821,7 @@ async function drawCard(f) {
 }
 
 async function start() {
-  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.prices = r.prices ?? {}; draw(); fillAll(); setTimeout(warmUp, 400); }
+  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.prices = r.prices ?? {}; state.update = r.update; draw(); fillAll(); setTimeout(warmUp, 400); }
   catch (e) { if (!$('#login')) $('#view').innerHTML = `<p class="wait">${esc(e.message)}</p>`; }
 }
 start();

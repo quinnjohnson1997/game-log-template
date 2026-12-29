@@ -3,7 +3,7 @@
 # Replaces the app's files, checks the result, and saves it. Never touches wrangler.jsonc (your database ID and settings).
 set -euo pipefail
 new=$(git rev-parse FETCH_HEAD)
-parts=(public src scripts migrations test package.json package-lock.json README.md)
+parts=(public src scripts migrations test package.json package-lock.json version.json README.md)
 git rm -rq --ignore-unmatch -- "${parts[@]}"
 git checkout "$new" -- "${parts[@]}"
 if git diff --cached --quiet; then echo "Already up to date."; exit 0; fi

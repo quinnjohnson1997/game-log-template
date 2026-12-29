@@ -3,7 +3,7 @@
 // Worker as a real secret. Values are never printed or written to a file. With none set, it does nothing.
 import { spawnSync } from 'node:child_process';
 
-const NAMES = ['APP_PASSWORD', 'RAWG_KEY', 'TWITCH_CLIENT_ID', 'TWITCH_CLIENT_SECRET', 'BACKUP_TOKEN'];
+const NAMES = ['APP_PASSWORD', 'RAWG_KEY', 'TWITCH_CLIENT_ID', 'TWITCH_CLIENT_SECRET', 'BACKUP_TOKEN', 'UPDATE_REPO', 'UPDATE_TOKEN'];
 const found = Object.fromEntries(NAMES.map(n => [n, process.env[n]?.trim()]).filter(([, v]) => v));
 const names = Object.keys(found);
 
