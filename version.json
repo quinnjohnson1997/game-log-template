@@ -1,10 +1,10 @@
 {
-  "version": 12,
+  "version": 13,
   "news": [
+    "Game cave: a clearer view on phones, and a gentler look stick",
     "Game cave: two joysticks on phones, left to walk and right to look, and vines all over the Plant den",
     "Four new rooms for the game cave: Lodge, Plant den, Skyline and Starlight, with real materials, window views and props (Customize > Room)",
     "The reel now covers everything, from the backlog to the game cave (bottom of Stats)",
-    "Recent: games out in the last three months, next to Release radar in Backlog",
-    "Release radar: see what's coming in the next year and add it to your backlog (open it from Backlog)"
+    "Recent: games out in the last three months, next to Release radar in Backlog"
   ]
 }

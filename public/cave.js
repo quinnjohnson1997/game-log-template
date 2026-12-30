@@ -266,7 +266,7 @@ function fillShelves(first) {
     const m = new T.MeshStandardMaterial({ roughness: 0.5, map: paint(Math.round(p.lw * 900), 45, (g, w, h) => { g.fillStyle = '#ffd21f'; g.fillRect(0, 0, w, h); g.fillStyle = '#15171c'; g.textBaseline = 'middle'; font(g, 31); g.fillText(p.name, 10, h / 2 + 2); }) });
     const s = plane(p.lw, 0.05, m); along(p.wall, p.u + p.lw / 2, p.y - 0.024, SHELF + 0.004, s.position); s.quaternion.copy(turn[p.wall]); s.userData.kind = 'case'; platesGroup.add(s);
   }
-  moving = { from, start: performance.now(), first }; if (calm) moving.start -= 5000; wake(2600); where();
+  moving = { from, start: performance.now(), first }; if (calm) moving.start -= 5000; wake(2600); 
 }
 const M = new T.Matrix4(), P = new T.Vector3(), Q = new T.Quaternion(), S = new T.Vector3(1, 1, 1);
 const place = i => { const s = spots[i]; shelf.setMatrixAt(i, M.compose(s.pos, s.q, S.set(held?.i === i ? 0.0001 : Math.max(s.size, 0.0001), held?.i === i || !s.size ? 0.0001 : 1, 1))); };
@@ -418,12 +418,11 @@ const home = () => ({ x: 0, y: 1.55, z: -0.55, yaw: 0, pitch: -0.03 }), cam = ho
 const nearest = (yaw, to) => to + Math.round((yaw - to) / (2 * Math.PI)) * 2 * Math.PI;
 const go = v => { Object.assign(goal, v, { yaw: nearest(cam.yaw, v.yaw ?? goal.yaw) }); if (calm) Object.assign(cam, goal); wake(); };
 function toShelf(wall, u, y, out = near?.out ?? 1.0, aim = null) {
-  near = { aim, wall, u: clamp(u, -CASE + 0.25, CASE - 0.25), y: clamp(y, 0.42, 2.05), out }; mode = 'shelf'; const p = along(wall, near.u, near.y, SHELF + out); go({ x: p.x, y: p.y, z: p.z, yaw: wall ? -Math.PI / 2 : Math.PI / 2, pitch: 0 }); where(); back();
+  near = { aim, wall, u: clamp(u, -CASE + 0.25, CASE - 0.25), y: clamp(y, 0.42, 2.05), out }; mode = 'shelf'; const p = along(wall, near.u, near.y, SHELF + out); go({ x: p.x, y: p.y, z: p.z, yaw: wall ? -Math.PI / 2 : Math.PI / 2, pitch: 0 }); back();
 }
-function toRoom() { mode = 'free'; near = null; go(home()); where(); back(); }
+function toRoom() { mode = 'free'; near = null; go(home()); back(); }
 const back = () => { const a = $('#top a'); a.textContent = mode === 'free' ? '‹ Library' : '‹ Room'; };
 const onShelf = () => { if (!near) return -1; if (near.aim != null) return near.aim; let best = 0; const row = (near.wall * 2 + (near.u > 0 ? 1 : 0)) * ROWS + (ROWS - 1 - clamp(Math.round((near.y - 0.15 - BASE) / PITCH), 0, ROWS - 1)), x = near.u - (near.u > 0 ? CASE / 2 : -CASE / 2) + INNER / 2; plates.forEach((p, i) => { if (p.row < row || (p.row === row && p.x <= x + 0.12)) best = i; }); return best; };
-function where() { const i = onShelf(), p = plates[i]; $('#hop').hidden = !plates.length; $('#where').textContent = p ? `${p.name}: ${p.count}` : 'Go to the shelves'; }
 const hop = step => { const i = onShelf(), p = plates[i < 0 ? 0 : (i + step + plates.length) % plates.length]; if (p) toShelf(p.wall, p.u + 0.3, p.y + 0.15, undefined, plates.indexOf(p)); };
 
 const ray = new T.Raycaster(), touch = new T.Vector2();
@@ -438,7 +437,7 @@ function tap(x, y) {
   if (editing) return;
   if (kind === 'game' || kind === 'case') { const wall = p.x > 0 ? 1 : 0, u = wall ? p.z - MID : MID - p.z; const i = mode !== 'shelf' || near.wall !== wall ? -1 : kind === 'game' ? h.instanceId : close(wall, u, p.y); if (i >= 0) hold(i); else { toShelf(wall, u, p.y); if (!tap.told) { tap.told = true; hint('Swipe along the shelves. Tap a game to pick it up.'); } } }
   else if (kind === 'tv') { tvAt++; drawTv(); }
-  else if (kind === 'floor' && !touchy) { mode = 'free'; near = null; let { x: fx, z: fz } = p; if (SEATS[room.seats?.style] !== SEATS.none && Math.abs(fx) < 1.45 && fz > 0.4 && fz < 1.95) fz = fz < 1.15 ? 0.3 : 2.1; if (room.props !== false && Math.abs(fx) < 0.7 && fz > -0.2 && fz < 0.75) fz = -0.35; go({ x: clamp(fx, -W2 + 0.9, W2 - 0.9), y: 1.6, z: clamp(fz, -D2 + 1.1, D2 - 0.4), pitch: -0.05 }); where(); back(); }
+  else if (kind === 'floor' && !touchy) { mode = 'free'; near = null; let { x: fx, z: fz } = p; if (SEATS[room.seats?.style] !== SEATS.none && Math.abs(fx) < 1.45 && fz > 0.4 && fz < 1.95) fz = fz < 1.15 ? 0.3 : 2.1; if (room.props !== false && Math.abs(fx) < 0.7 && fz > -0.2 && fz < 0.75) fz = -0.35; go({ x: clamp(fx, -W2 + 0.9, W2 - 0.9), y: 1.6, z: clamp(fz, -D2 + 1.1, D2 - 0.4), pitch: -0.05 }); back(); }
   else if (kind === 'posters' || kind === 'cutouts') { if (mode === 'view') { const i = games.findIndex(e => e.id === game); if (i >= 0) location.href = `/?game=${game}#library`; } else { mode = 'view'; go(viewOf(kind, slot)); back(); } }
   else if (kind === 'consoles') { if (mode === 'view') { const c = room.consoles[slot]; hint([c.name, KINDS[c.kind][0]].filter(Boolean).join(': ')); } else { mode = 'view'; go(viewOf(kind, slot)); back(); } }
 }
@@ -488,8 +487,8 @@ function blocked(x, z) {
 function walkAbout(dt) {
   if (held || editing) return; let live = false; const k = 1 - Math.exp(-dt * 14);
   for (const n of ['walk', 'turn']) for (const a of ['x', 'y']) { pushing[n][a] += (sticks[n][a] - pushing[n][a]) * k; if (Math.abs(pushing[n][a]) < 0.002 && !sticks[n][a]) pushing[n][a] = 0; else live = true; }
-  if (!live) return; if (mode !== 'free') { mode = 'free'; near = null; Object.assign(goal, cam); where(); back(); } wake(120); const { walk, turn: look } = pushing, both = (p, v) => { goal[p] += v; cam[p] += v; };
-  both('yaw', -look.x * dt * 2.5); const p = clamp(goal.pitch - look.y * dt * 1.7, -1, 0.8); both('pitch', p - goal.pitch); goal.y = 1.6;
+  if (!live) return; if (mode !== 'free') { mode = 'free'; near = null; Object.assign(goal, cam); back(); } wake(120); const { walk, turn: look } = pushing, both = (p, v) => { goal[p] += v; cam[p] += v; };
+  both('yaw', -look.x * dt * 2); const p = clamp(goal.pitch - look.y * dt * 1.36, -1, 0.8); both('pitch', p - goal.pitch); goal.y = 1.6;
   const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), pace = dt * 2.3, dx = (walk.x * c + walk.y * s) * pace, dz = (walk.y * c - walk.x * s) * pace, inside = blocked(goal.x, goal.z);
   if (inside) { // set down somewhere tight, such as right at a shelf: any step towards the middle of the rug is fine
     const far = (x, z) => Math.hypot(x, z + 0.8); if (far(goal.x + dx, goal.z + dz) < far(goal.x, goal.z)) { both('x', dx); both('z', dz); }
@@ -582,7 +581,7 @@ async function upload(file) {
 document.addEventListener('click', ev => {
   const a = ev.target.closest('#top a'); if (a && mode !== 'free') { ev.preventDefault(); toRoom(); return; }
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (b.id === 'bare') bare(!document.body.classList.contains('bare')); else if (b.id === 'customize') customize(true); else if (b.id === 'prev') hop(-1); else if (b.id === 'next') hop(1); else if (b.id === 'where') hop(0);
+  if (b.id === 'bare') bare(!document.body.classList.contains('bare')); else if (b.id === 'customize') customize(true);
   else if (d.sort) { if (d.sort === room.sort) return; letGo(true); room.sort = d.sort; keep(); sorts(); fillShelves(); if (mode === 'shelf') setTimeout(() => plates[0] && mode === 'shelf' && toShelf(plates[0].wall, plates[0].u + 0.3, plates[0].y + 0.15, undefined, 0), 500); }
   else if (d.do === 'back') letGo(); else if (d.do === 'flip') { held.turn += Math.PI; wake(900); } else if (d.do === 'done') customize(false); else if (d.do === 'spots') openTab(editing.tab);
   else if (d.do === 'remove') { set(editing.tab, editing.slot, null); openTab(editing.tab); }
