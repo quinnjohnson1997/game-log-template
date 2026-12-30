@@ -187,3 +187,5 @@ To try it on a computer, put `APP_PASSWORD="anything"` in a file called `.dev.va
 The looks live in `public/rooms.js`, with their files in `public/rooms`. Materials and models are from [Poly Haven](https://polyhaven.com) (CC0), made smaller for the web. The window views and cloud ceiling were made for this app, with Poly Haven skies.
 
 On a touch screen, the left stick walks and the right stick looks. Dragging still looks around, and slides along the shelves when you're up close.
+
+The shelf under the TV shows what you're playing. The cabinet on the back wall shows every game finished 100%, best rated on the podium, and always has a place for the next. As it fills up the cases get smaller, then the rest turn spine-out. Both can be turned off in Customize > Room.

@@ -1,6 +1,6 @@
 // The game cave: a small 3D room with every logged game on its shelves. Drawn with three.js (vendor/three.js, MIT).
 import * as T from './vendor/three.js';
-import { D2, FRONT, HIGH, LOOKS, RENAMED, W2, WOODS, beanbag, box, fetchScans, glow, inkMetal, lay, mat, plane, scan, shared, shelfLight, tube, under } from './rooms.js';
+import { D2, FRONT, HIGH, LOOKS, RENAMED, W2, WOODS, beanbag, box, fetchScans, glow, inkMetal, lay, mat, plane, scan, shared, shelfLight, spill, tube, under } from './rooms.js';
 
 const $ = s => document.querySelector(s), esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t);
@@ -238,7 +238,7 @@ function buildGames() {
   atlas.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const geo = new T.BoxGeometry(1, TALL, DEEP), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) if (i < 16 || i > 19) uv.setXY(i, 0.5, 0.012); // only the front face shows the spine
   const at = new Float32Array(games.length * 4); games.forEach((_, i) => at.set([(i % cols) / cols, 1 - (Math.floor(i / cols) + 1) / rows, 1 / cols, 1 / rows], i * 4)); geo.setAttribute('cell', new T.InstancedBufferAttribute(at, 4));
-  const m = new T.MeshStandardMaterial({ map: atlas, roughness: 0.42 });
+  const m = shared(new T.MeshStandardMaterial({ map: atlas, roughness: 0.42 }));
   m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 cell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = cell.xy + uv * cell.zw;'); };
   shelf = new T.InstancedMesh(geo, m, games.length); shelf.castShadow = shelf.receiveShadow = true; shelf.frustumCulled = false; shelf.userData.kind = 'game'; scene.add(shelf);
   spots = games.map(() => ({ pos: new T.Vector3(0, 1.4, 0), q: turn[0].clone(), size: 0, on: false }));
@@ -269,7 +269,7 @@ function fillShelves(first) {
   moving = { from, start: performance.now(), first }; if (calm) moving.start -= 5000; wake(2600); 
 }
 const M = new T.Matrix4(), P = new T.Vector3(), Q = new T.Quaternion(), S = new T.Vector3(1, 1, 1);
-const place = i => { const s = spots[i]; shelf.setMatrixAt(i, M.compose(s.pos, s.q, S.set(held?.i === i ? 0.0001 : Math.max(s.size, 0.0001), held?.i === i || !s.size ? 0.0001 : 1, 1))); };
+const place = i => { const s = spots[i], out = held?.i === i && !held.from; shelf.setMatrixAt(i, M.compose(s.pos, s.q, S.set(out ? 0.0001 : Math.max(s.size, 0.0001), out || !s.size ? 0.0001 : 1, 1))); };
 function moveGames(now) {
   if (!moving) return; const t = (now - moving.start) / 1000; let done = true;
   spots.forEach((s, i) => {
@@ -282,20 +282,24 @@ function moveGames(now) {
 }
 
 /* ---------- Picking up a game ---------- */
+function coverOn(g, w, h, e, img, real) {
+  const FB = PLACE.band;
+  if (real) fill(g, img, 0, FB, w, h - FB); else tall(g, img, e, w, h, FB); g.fillStyle = band(e); g.fillRect(0, 0, w, FB); g.fillStyle = '#fff'; font(g, 25); g.textBaseline = 'middle'; g.fillText(e.platform ?? '', 20, FB / 2 + 1);
+  if (real) { const s = g.createLinearGradient(0, 0, 18, 0); s.addColorStop(0, '#0007'); s.addColorStop(0.6, '#fff3'); s.addColorStop(1, '#0000'); g.fillStyle = s; g.fillRect(0, 0, 18, h); return; } // the fold by the spine
+  if (e.rating != null) { g.fillStyle = '#ffd21f'; g.fillRect(38, h - 122, 96, 84); g.fillStyle = '#15171c'; font(g, 54); g.textAlign = 'center'; g.fillText(e.rating, 86, h - 77); g.textAlign = 'left'; }
+  g.fillStyle = img ? '#fff' : inks(e)[1]; font(g, 32, 700); g.fillText(e.completed ? '100%' : STATUS[e.status], e.rating != null ? 156 : 38, h - 78);
+}
 let held = null; const inHand = new T.Group(); scene.add(inHand);
-async function hold(i) {
+async function hold(i, from) { // from: where it stands on display, when it isn't taken off a bookcase
   if (held) { letGo(true); }
-  const e = games[i], s = spots[i], thin = s.size, // as thick in the hand as on the shelf
+  const e = games[i], s = spots[i], thin = from ? 0.028 : s.size, // as thick in the hand as on the shelf
      blank = mat(patchOf(e) ? `rgb(${[0, 1, 2].map(k => atob(patchOf(e)).charCodeAt(60 + k)).join()})` : inks(e)[0], 0.45), front = new T.MeshStandardMaterial({ roughness: 0.35 }), back = new T.MeshStandardMaterial({ roughness: 0.5 }), side = new T.MeshStandardMaterial({ roughness: 0.42 });
   side.map = atlas.clone(); side.map.repeat.set(1 / 64, 1 / Math.ceil(games.length / 64)); side.map.offset.set((i % 64) / 64, 1 - (Math.floor(i / 64) + 1) / Math.ceil(games.length / 64)); side.map.needsUpdate = true;
   clear(inHand); inHand.add(new T.Mesh(new T.BoxGeometry(DEEP, TALL, thin), [blank, side, blank, blank, front, back]));
-  held = { i, e, t: 0, spin: 0, turn: 0, out: true }; place(i); shelf.instanceMatrix.needsUpdate = true;
+  held = { i, e, from, t: 0, spin: 0, turn: 0, out: true }; from?.hide(true); place(i); shelf.instanceMatrix.needsUpdate = true;
   const { w: FW, h: FH, band: FB } = PLACE;
   const draw = (img, real) => { front.map?.dispose(); front.map = paint(FW, FH, (g, w, h) => {
-    if (real) fill(g, img, 0, FB, w, h - FB); else tall(g, img, e, w, h, FB); g.fillStyle = band(e); g.fillRect(0, 0, w, FB); g.fillStyle = '#fff'; font(g, 25); g.textBaseline = 'middle'; g.fillText(e.platform ?? '', 20, FB / 2 + 1);
-    if (real) { const s = g.createLinearGradient(0, 0, 18, 0); s.addColorStop(0, '#0007'); s.addColorStop(0.6, '#fff3'); s.addColorStop(1, '#0000'); g.fillStyle = s; g.fillRect(0, 0, 18, h); return; } // the fold by the spine
-    if (e.rating != null) { g.fillStyle = '#ffd21f'; g.fillRect(38, h - 122, 96, 84); g.fillStyle = '#15171c'; font(g, 54); g.textAlign = 'center'; g.fillText(e.rating, 86, h - 77); g.textAlign = 'left'; }
-    g.fillStyle = img ? '#fff' : inks(e)[1]; font(g, 32, 700); g.fillText(e.completed ? '100%' : STATUS[e.status], e.rating != null ? 156 : 38, h - 78);
+    coverOn(g, w, h, e, img, real);
   }); front.needsUpdate = true; wake(); };
   back.map = paint(FW, FH, (g, w, h) => {
     const [bg, ink] = inks(e), soft = patchCanvas(e), on = soft ? '#fff' : ink; g.fillStyle = bg; g.fillRect(0, 0, w, h); if (soft) smear(g, soft, 0, 0, w, h); g.fillStyle = band(e); g.fillRect(0, 0, w, FB); g.fillStyle = on; g.textBaseline = 'top'; let y = 100;
@@ -311,15 +315,90 @@ async function hold(i) {
 }
 function letGo(now) {
   if (!held) return; $('#card').hidden = true; $('#dock').hidden = editing != null; $('#sticks').hidden = !touchy || editing != null;
-  if (now) { const { i } = held; held = null; clear(inHand); place(i); shelf.instanceMatrix.needsUpdate = true; } else { held.out = false; held.turn = Math.round(held.turn / (2 * Math.PI)) * 2 * Math.PI; }
+  if (now) { const { i, from } = held; held = null; from?.hide(false); clear(inHand); place(i); shelf.instanceMatrix.needsUpdate = true; } else { held.out = false; held.turn = Math.round(held.turn / (2 * Math.PI)) * 2 * Math.PI; }
   wake(900);
 }
 const facing = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 2), up = new T.Vector3(0, 1, 0), A = new T.Vector3(), B = new T.Quaternion(), C = new T.Quaternion();
 function moveHeld(dt) {
   if (!held) return; held.t = clamp(held.t + (held.out ? dt : -dt) / (calm ? 0.01 : 0.55), 0, 1); if (!held.out && held.t === 0) { letGo(true); return; }
-  held.spin += (held.turn - held.spin) * (1 - Math.exp(-dt * 12)); const e = ease(held.t), s = spots[held.i], tallView = innerHeight > innerWidth;
+  held.spin += (held.turn - held.spin) * (1 - Math.exp(-dt * 12)); const e = ease(held.t), s = held.from ?? spots[held.i], tallView = innerHeight > innerWidth;
   A.set(0, tallView ? 0.075 : 0.05, tallView ? -0.56 : -0.62).applyQuaternion(camera.quaternion).add(camera.position); inHand.position.lerpVectors(s.pos, A, e);
-  B.copy(s.q).multiply(facing); C.copy(camera.quaternion).multiply(Q.setFromAxisAngle(up, held.spin)); inHand.quaternion.slerpQuaternions(B, C, e); if (held.t < 1 || Math.abs(held.turn - held.spin) > 0.001) wake();
+  if (held.from) { B.copy(s.q); inHand.scale.setScalar(s.k + (1 - s.k) * e); } else { B.copy(s.q).multiply(facing); inHand.scale.setScalar(1); } C.copy(camera.quaternion).multiply(Q.setFromAxisAngle(up, held.spin)); inHand.quaternion.slerpQuaternions(B, C, e); if (held.t < 1 || Math.abs(held.turn - held.spin) > 0.001) wake();
+}
+
+/* ---------- On display: what's being played, under the TV, and a cabinet for everything finished 100% ---------- */
+const stage = { now: new T.Group(), best: new T.Group() }, gold = shared(new T.MeshStandardMaterial({ color: '#e9b84e', metalness: 1, roughness: 0.24, envMapIntensity: 1.6 })), lacquer = shared(mat('#17141a', 0.8, { envMapIntensity: 0.4 })), glassy = shared(new T.MeshStandardMaterial({ color: '#cfe0ea', roughness: 0.08, transparent: true, opacity: 0.22, depthWrite: false })), ember = shared(glow('#ffd98a', 2.2)), warmth = new T.PointLight('#ffdf9e', 0, 4.5, 1.6);
+stage.now.position.set(0, 0, FRONT); stage.best.position.set(0, 0, D2); stage.best.rotation.y = Math.PI; warmth.position.set(0, 2.75, 1.2); scene.add(stage.now, stage.best, warmth);
+const cabinetOn = () => room.cabinet !== false, shows = [], faces = new Map(), waitingFaces = []; let facing_ = 0;
+/** A game's cover as a material. Plain at first, then its real cover, a few at a time. Kept, so redrawing a display is instant. */
+function faceOf(e) {
+  const key = `${e.id}|${artId(e)}|${e.rating}|${e.completed}`; if (faces.has(key)) return faces.get(key); const m = shared(new T.MeshStandardMaterial({ roughness: 0.62, emissive: '#fff', emissiveIntensity: 0.16 })), { w, h } = PLACE;
+  const draw = (img, real) => { m.map?.dispose(); m.map = m.emissiveMap = paint(w / 2, h / 2, g => { g.scale(0.5, 0.5); coverOn(g, w, h, e, img, real); }); m.map.anisotropy = 8; m.needsUpdate = true; wake(); }; draw(null); faces.set(key, m);
+  waitingFaces.push(async () => { const real = await loadCover(e.id); if (real) return draw(real, true); const img = await loadArt(e.id); if (img) draw(img); }); if (facing_ < 4) nextFace(); return m;
+}
+async function nextFace() { facing_++; while (waitingFaces.length) await waitingFaces.shift()().catch(() => {}); facing_--; }
+const plastic = new Map(), shellOf = e => { const c = band(e); if (!plastic.has(c)) plastic.set(c, shared(mat(c, 0.4))); return plastic.get(c); };
+/** A case standing cover-out. y is what it stands on. */
+function standing(e, k, x, y, z, lean = -0.07, turnBy = 0) {
+  const g = new T.Group(), b = new T.Mesh(new T.BoxGeometry(DEEP, TALL, 0.028), shellOf(e)); b.receiveShadow = true; g.add(b, plane(DEEP - 0.002, TALL - 0.002, faceOf(e), 0, 0, 0.0146)); g.scale.setScalar(k); g.position.set(x, y + (TALL * k) / 2, z); g.rotation.set(lean, turnBy, 0, 'YXZ');
+  g.traverse(o => Object.assign(o.userData, { kind: 'show', game: e.id, stand: g })); return g;
+}
+const plate = (text, w, h, { bg = '#ffd21f', ink = '#15171c', size = 0.66 } = {}) => plane(w, h, new T.MeshStandardMaterial({ roughness: 0.45, map: paint(Math.round(w * 1400), Math.round(h * 1400), (g, W, H) => { g.fillStyle = bg; g.fillRect(0, 0, W, H); g.fillStyle = ink; g.textBaseline = 'middle'; g.textAlign = 'center'; font(g, H * size, 750); g.fillText(cut(g, text, W - H * 0.5), W / 2, H / 2 + H * 0.04); }) }));
+/** The outline of a case that isn't here yet. */
+let outline; const ghost = (text, k, x, y, z) => { const p = plane(DEEP * k, TALL * k, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.85, map: paint(190, 300, (g, w, h) => { g.strokeStyle = '#ffd98a'; g.lineWidth = 5; g.setLineDash([16, 12]); g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ffd98a'; g.textAlign = 'center'; g.textBaseline = 'middle'; font(g, 34, 700); text.split(' ').forEach((t, i, a) => g.fillText(t, w / 2, h / 2 + (i - (a.length - 1) / 2) * 40)); }) }), x, y + (TALL * k) / 2, z); p.raycast = () => {}; return p; };
+const quiet = o => { o.raycast = () => {}; o.castShadow = false; return o; };
+
+/** Under the TV. It works round any consoles on the stand, and turns the cases like records in a crate when there are many. */
+function drawNow() {
+  const g = stage.now, playing = games.filter(e => e.status === 'playing' || (e.status === 'ongoing' && !e.paused)).sort((a, b) => (a.status === 'ongoing') - (b.status === 'ongoing') || when(b).localeCompare(when(a))).slice(0, 24); clear(g); if (room.nowShelf === false) { shade(); return; }
+  const Y = 0.643, k = 0.93, taken = [9, 10, 11].filter(i => room.consoles[i]).map(i => CONSOLE_AT[i][0]); let free = [[-1.1, 1.1]]; for (const x of taken) free = free.flatMap(([a, b]) => [[a, Math.min(b, x - 0.25)], [Math.max(a, x + 0.25), b]]).filter(([a, b]) => b - a > 0.17); if (!free.length) free = [[-1.1, 1.1]];
+  g.add(lay(box(2.26, 0.022, 0.135, shelfWood, 0, Y - 0.011, 0.068, 0.004), 1.1), box(2.2, 0.006, 0.006, strips, 0, Y - 0.026, 0.12), spill(2.26, 0.17, strips.emissive.getStyle(), 0.4, 0, Y - 0.11, 0.05), box(2.2, 0.008, 0.008, dark, 0, Y + 0.004, 0.126)); g.children.forEach(quiet);
+  const n = playing.length || 1; let step = 0.27; const room_ = s => free.map(([a, b]) => Math.floor((b - a + 0.02) / s)); while (step > 0.075 && room_(step).reduce((a, b) => a + b, 0) < n) step -= 0.005;
+  const turned = step < 0.195 ? Math.acos(clamp(step / 0.21, 0.35, 1)) : 0, holds = room_(step), spread = free.map(() => 0); for (let i = 0, f = 0; i < n; i++) { for (let t = 0; t < free.length && spread[f % free.length] >= holds[f % free.length]; t++) f++; spread[f % free.length]++; if (free.length > 1) f++; }
+  const at = free.flatMap(([a, b], f) => Array.from({ length: spread[f] }, (_, i) => (a + b) / 2 + (i - (spread[f] - 1) / 2) * step)); // each stretch of shelf is filled from its middle
+  if (!playing.length) g.add(ghost('Start a game', k, at[0], Y, 0.06)); playing.forEach((e, i) => { if (at[i] != null) g.add(standing(e, k, at[i], Y, turned ? 0.075 : 0.07, turned ? 0 : -0.08, turned)); });
+  shade();
+}
+
+/** How the cabinet is laid out for n games. It always leaves a place for the next one. Three on the podium, then rows of covers, which get smaller to
+    fit more. When even small ones don't fit, the lower rows turn spine-out, and there's room for hundreds. */
+const WIDE = 2.64, RISE = 1.15;
+function layout(n) {
+  const rest = Math.max(0, n - 3) + 1, fits = k => [Math.floor(WIDE / (DEEP * k + 0.062)), Math.floor(RISE / (TALL * k + 0.075))];
+  for (const k of [1.2, 1, 0.86, 0.7]) { const [across, down] = fits(k); if (across * down >= rest) return { k, across, rows: Math.max(k === 1.2 ? 1 : 2, Math.ceil(rest / across)), spines: 0, thin: 0 }; }
+  const k = 0.86, [across] = fits(k); for (const [rows, spines] of [[2, 1], [1, 2], [0, 3]]) { const left = rest - rows * across, thin = Math.min(0.034, (WIDE * spines) / (left + spines)); if (thin >= 0.024 || !rows) return { k, across, rows, spines, thin: Math.max(0.008, thin) }; }
+}
+const bestOnes = () => { const seen = new Map(); for (const e of games) if (e.completed) { const key = e.title.toLowerCase(), old = seen.get(key); if (!old || (e.rating ?? -1) > (old.rating ?? -1)) seen.set(key, e); } return [...seen.values()].sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || when(b).localeCompare(when(a))); };
+function drawBest() {
+  const g = stage.best, list = bestOnes(), n = list.length; clear(g); warmth.intensity = cabinetOn() ? 3 : 0; if (!cabinetOn()) { shade(); return; }
+  const put = (...o) => o.forEach(x => g.add(quiet(x))), W = 2.84, F = 0.3; let known = null; try { known = JSON.parse(localStorage.getItem('cave-100')); } catch {} const fresh = e => known && !known.includes(e.id);
+  // the cabinet: wood below, black lacquer and gold above
+  put(lay(box(W, 0.84, F, shelfWood, 0, 0.46, F / 2, 0.006), 1.1), box(W - 0.06, 0.05, F - 0.05, lacquer, 0, 0.025, F / 2 - 0.02), box(W + 0.03, 0.03, F + 0.03, lacquer, 0, 0.895, F / 2 + 0.01, 0.004), box(W + 0.034, 0.008, F + 0.036, gold, 0, 0.876, F / 2 + 0.01), box(W, 1.96, 0.02, lacquer, 0, 1.89, 0.012), box(W + 0.03, 0.05, F + 0.03, lacquer, 0, 2.885, F / 2 + 0.01, 0.004), box(W + 0.034, 0.01, F + 0.036, gold, 0, 2.857, F / 2 + 0.01));
+  for (const s of [-1, 1]) put(box(0.035, 1.96, F, lacquer, s * (W / 2 - 0.0175), 1.89, F / 2), box(0.012, 1.94, 0.012, gold, s * (W / 2 - 0.0175), 1.88, F + 0.003), box(0.008, 1.8, 0.008, ember, s * (W / 2 - 0.045), 1.84, 0.03));
+  for (const x of [-W / 4, 0, W / 4]) put(box(0.006, 0.76, 0.004, lacquer, x, 0.46, F + 0.001)); for (const x of [-0.78, -0.64, 0.64, 0.78]) put(box(0.012, 0.16, 0.016, gold, x, 0.6, F + 0.01, 0.004)); put(box(W - 0.1, 0.008, 0.01, ember, 0, 0.052, F - 0.03), box(W - 0.12, 0.008, 0.01, ember, 0, 2.828, F - 0.05));
+  const sign = plane(1.5, 0.23, new T.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, map: paint(1200, 184, (c, w, h) => { const gild = c.createLinearGradient(0, 30, 0, h - 20); gild.addColorStop(0, '#fff3c9'); gild.addColorStop(0.5, '#ffcf5c'); gild.addColorStop(1, '#d9962a'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = c.strokeStyle = gild; c.shadowColor = '#ffae2b'; c.shadowBlur = 34; font(c, 128, 850); c.fillText('100%', w / 2, h / 2 + 4); c.shadowBlur = 14; c.lineWidth = 5; c.lineCap = 'round';
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(w / 2 + s * 225, h / 2); c.lineTo(w / 2 + s * 400, h / 2); c.stroke(); } font(c, 40, 650); c.fillText(n ? String(n) : '', w / 2 - 470, h / 2 + 3); c.fillText(n ? (n === 1 ? 'game' : 'games') : '', w / 2 + 480, h / 2 + 3); }) }), 0, 2.735, 0.05); put(sign);
+  // the podium
+  const P0 = 2.105, blocks = [[0, 1.24, 0.045], [-0.62, 1.12, 0.02], [0.62, 1.12, 0.02]]; put(box(W - 0.08, 0.014, F - 0.07, glassy, 0, P0 - 0.007, F / 2 - 0.02), box(W - 0.08, 0.01, 0.008, gold, 0, P0 - 0.006, F - 0.052), spill(W - 0.1, 0.62, '#ffc764', 0.2, 0, 2.5, 0.024));
+  blocks.forEach(([x, k, up], i) => { const e = list[i]; put(tube(0.17, 0.18, up, gold, x, P0 + up / 2, 0.14, 40), spotlit(x, 0.56, 0.53, 2.37, 0.75)); if (e) { const c = standing(e, k, x, P0 + up, 0.14); g.add(c); if (e.rating != null) { const t = plate(String(e.rating), 0.1, 0.05, { bg: '#e9b84e' }); t.position.set(x + DEEP * k * 0.5 + 0.085, P0 + 0.028, 0.2); put(t); } if (fresh(e)) badge(c, k); } else put(ghost(i === n ? 'Next' : '', k, x, P0 + up, 0.14)); });
+  // the rows below it
+  const { k, across, rows, spines, thin } = layout(n), tiers = rows + spines, pitch = RISE / tiers, stands = [], rest = list.slice(3), step = WIDE / across, badgeAll = [];
+  for (let t = 0; t < tiers; t++) { const y = 0.93 + (tiers - 1 - t) * pitch; if (t < tiers - 1) put(box(W - 0.08, 0.012, F - 0.07, glassy, 0, y - 0.006, F / 2 - 0.02), box(W - 0.08, 0.009, 0.008, gold, 0, y - 0.005, F - 0.052)); put(spill(W - 0.1, pitch * 0.92, '#ffb84a', 0.2, 0, y + pitch * 0.52, 0.024)); }
+  for (let i = 0; i < rows * across; i++) { const t = Math.floor(i / across), x = ((i % across) - (across - 1) / 2) * step, y = 0.93 + (tiers - 1 - t) * pitch, e = rest[i]; stands.push([x, y + 0.006, 0.125 + 0.02 * k, k]); if (e) { const c = standing(e, k, x, y + 0.012, 0.12); g.add(c); if (fresh(e)) badge(c, k); } else if (i === rest.length && n >= 3) put(ghost('Next', k, x, y + 0.012, 0.12)); }
+  const feet = new T.InstancedMesh(new T.BoxGeometry(0.13, 0.012, 0.07), gold, Math.max(1, stands.length)), m = new T.Matrix4(), one = new T.Quaternion(); stands.forEach(([x, y, z, q], i) => feet.setMatrixAt(i, m.compose(new T.Vector3(x, y, z), one, new T.Vector3(q, 1, 1)))); feet.count = stands.length; put(feet);
+  if (spines) { // the same spines as the bookcases, on gold
+    const back = rest.slice(rows * across), index = new Map(games.map((e, i) => [e.id, i])), cells = shelf.geometry.attributes.cell, geo = shelf.geometry.clone(), per = Math.ceil((back.length + 1) / spines), own = new Float32Array(back.length * 4), row = new T.InstancedMesh(geo, shelf.material, back.length);
+    const sit = i => new T.Vector3(-WIDE / 2 + thin * ((i % per) + 0.5), 0.93 + (spines - 1 - Math.floor(i / per)) * pitch + (TALL * 0.96) / 2 + 0.004, 0.13); back.forEach((e, i) => { const c = index.get(e.id) * 4; own.set(cells.array.slice(c, c + 4), i * 4); row.setMatrixAt(i, m.compose(sit(i), one, new T.Vector3(thin - 0.002, 0.96, 1))); }); geo.setAttribute('cell', new T.InstancedBufferAttribute(own, 4)); row.frustumCulled = false; Object.assign(row.userData, { kind: 'show', list: back }); g.add(row);
+  }
+  try { localStorage.setItem('cave-100', JSON.stringify(list.map(e => e.id))); } catch {} shade();
+}
+const spotlit = (x, w, h, y, strength) => new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, color: '#ffd994', opacity: strength, map: paint(96, 128, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.filter = 'none'; for (let i = 0; i < 26; i++) { const k = i / 25, half = 0.48 - k * 0.4; g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(255,255,255,.045)'; g.beginPath(); g.moveTo(w * (0.5 - half * 0.28), 0); g.lineTo(w * (0.5 + half * 0.28), 0); g.lineTo(w * (0.5 + half), h); g.lineTo(w * (0.5 - half), h); g.fill(); } const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#0000'); s.addColorStop(0.55, '#0006'); s.addColorStop(1, '#000'); g.globalCompositeOperation = 'source-over'; g.fillStyle = s; g.fillRect(0, 0, w, h); }) })).translateX(x).translateY(y).translateZ(0.03);
+const badge = (c, k) => { const t = plate('New', 0.09, 0.034); t.position.set(-0.04, 0.125, 0.017); t.rotation.z = 0.12; t.raycast = () => {}; c.add(t); };
+/** Take a game off a display. */
+function takeDown(h) {
+  const u = h.object.userData, e = u.list ? u.list[h.instanceId] : find(u.game), i = games.indexOf(e); if (i < 0) return; const o = u.stand ?? h.object, pos = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(), m = new T.Matrix4();
+  if (u.list) { o.getMatrixAt(h.instanceId, m); const was = m.clone(), n = h.instanceId; m.premultiply(o.matrixWorld).decompose(pos, q, s); hold(i, { pos, q: q.multiply(facing), k: 0.96, hide: gone => { o.setMatrixAt(n, gone ? new T.Matrix4().makeScale(0, 0, 0) : was); o.instanceMatrix.needsUpdate = true; } }); }
+  else { o.matrixWorld.decompose(pos, q, s); hold(i, { pos, q, k: s.x, hide: gone => { o.visible = !gone; } }); }
 }
 
 /* ---------- Consoles: original designs, coloured and named by whoever lives here ---------- */
@@ -376,12 +455,12 @@ async function drawConsoles() {
     if (c.name) { const n = Math.min(0.5, c.name.length * 0.026 + 0.05), low = i >= 9, tag = plane(n, 0.05, new T.MeshStandardMaterial({ roughness: 0.5, map: paint(Math.round(n * 900), 45, (q, w, h) => { q.fillStyle = '#f3f3f0'; q.fillRect(0, 0, w, h); q.fillStyle = '#15171c'; q.textBaseline = 'middle'; q.textAlign = 'center'; font(q, 29); q.fillText(cut(q, c.name, w - 14), w / 2, h / 2 + 2); }) }), 0, low ? -0.035 : -0.018, low ? 0.232 : 0.183); g.add(tag); }
     g.traverse(o => Object.assign(o.userData, { kind: 'consoles', slot: +i })); decor.consoles.add(g);
   }
-  shade();
+  drawNow();
 }
 const pictureOf = async (it, slot, base) => (it.pic ? loadImage(`/api/cave/picture/${base + slot}?v=${it.pic}`) : loadArt(it.game));
 async function drawPosters() {
   const mine = ++run.posters, made = await Promise.all(Object.entries(room.posters).map(async ([i, it]) => {
-    const at = POSTER_AT[i], e = find(it.game); if (!at || (!it.pic && !e && !it.model)) return null; const [x, y, z, r, mw, mh] = at;
+    const at = POSTER_AT[i], e = find(it.game); if ((+i === 4 && cabinetOn()) || !at || (!it.pic && !e && !it.model)) return null; const [x, y, z, r, mw, mh] = at;
     if (it.model) { const m = modelOf(it.model) && (await loadModel(it.model)); if (!m) return null; const h = Math.min(mh, (mw * 0.92) / m.userData.wide), c = copyOf(m), g = new T.Group(); c.scale.setScalar(h); c.position.set(0, -h / 2, 0.045); g.add(c); g.position.set(x, y, z); g.rotation.y = r; g.traverse(o => Object.assign(o.userData, { kind: 'posters', slot: +i })); return g; }
     const upright = mh > mw, real = !it.pic && upright ? await loadCover(e.id) : null, img = real ?? (await pictureOf(it, +i, 1)); if (it.pic && !img) return null;
     const ratio = it.pic ? img.width / img.height : upright ? 2 / 3 : 616 / 353, w = Math.min(mw, mh * ratio), h = w / ratio, pw = ratio > 1 ? 1024 : Math.round(1024 * ratio), ph = ratio > 1 ? Math.round(1024 / ratio) : 1024;
@@ -436,6 +515,7 @@ function tap(x, y) {
   if (editing && kind === editing.tab) return pick(kind, slot);
   if (editing) return;
   if (kind === 'game' || kind === 'case') { const wall = p.x > 0 ? 1 : 0, u = wall ? p.z - MID : MID - p.z; const i = mode !== 'shelf' || near.wall !== wall ? -1 : kind === 'game' ? h.instanceId : close(wall, u, p.y); if (i >= 0) hold(i); else { toShelf(wall, u, p.y); if (!tap.told) { tap.told = true; hint('Swipe along the shelves. Tap a game to pick it up.'); } } }
+  else if (kind === 'show') takeDown(h);
   else if (kind === 'tv') { tvAt++; drawTv(); }
   else if (kind === 'floor' && !touchy) { mode = 'free'; near = null; let { x: fx, z: fz } = p; if (SEATS[room.seats?.style] !== SEATS.none && Math.abs(fx) < 1.45 && fz > 0.4 && fz < 1.95) fz = fz < 1.15 ? 0.3 : 2.1; if (room.props !== false && Math.abs(fx) < 0.7 && fz > -0.2 && fz < 0.75) fz = -0.35; go({ x: clamp(fx, -W2 + 0.9, W2 - 0.9), y: 1.6, z: clamp(fz, -D2 + 1.1, D2 - 0.4), pitch: -0.05 }); back(); }
   else if (kind === 'posters' || kind === 'cutouts') { if (mode === 'view') { const i = games.findIndex(e => e.id === game); if (i >= 0) location.href = `/?game=${game}#library`; } else { mode = 'view'; go(viewOf(kind, slot)); back(); } }
@@ -472,8 +552,9 @@ canvas.addEventListener('wheel', ev => { ev.preventDefault(); if (mode === 'shel
 /* ---------- Two sticks, for touch screens ---------- */
 const touchy = matchMedia('(any-pointer: coarse)').matches, sticks = { walk: { x: 0, y: 0 }, turn: { x: 0, y: 0 } }, pushing = { walk: { x: 0, y: 0 }, turn: { x: 0, y: 0 } };
 for (const [name, to] of Object.entries(sticks)) {
-  const el = $(`#${name}`), knob = el.firstElementChild, REACH = 40; let finger = null;
-  const move = ev => { const b = el.getBoundingClientRect(), dx = ev.clientX - b.x - b.width / 2, dy = ev.clientY - b.y - b.height / 2, d = Math.hypot(dx, dy), k = Math.min(1, d / REACH), soft = d ? (Math.max(0, k - 0.12) / 0.88) ** 1.5 / d : 0; to.x = dx * soft; to.y = dy * soft; knob.style.transform = d ? `translate(${(dx / d) * k * REACH}px,${(dy / d) * k * REACH}px)` : ''; wake(); };
+  const el = $(`#${name}`), knob = el.firstElementChild, REACH = 40, curve = name === 'walk' ? 1.5 : 1; // looking answers evenly, walking starts gently
+  let finger = null;
+  const move = ev => { const b = el.getBoundingClientRect(), dx = ev.clientX - b.x - b.width / 2, dy = ev.clientY - b.y - b.height / 2, d = Math.hypot(dx, dy), k = Math.min(1, d / REACH), soft = d ? (Math.max(0, k - 0.12) / 0.88) ** curve / d : 0; to.x = dx * soft; to.y = dy * soft; knob.style.transform = d ? `translate(${(dx / d) * k * REACH}px,${(dy / d) * k * REACH}px)` : ''; wake(); };
   const drop = ev => { if (ev && ev.pointerId !== finger) return; finger = null; to.x = to.y = 0; knob.style.transform = ''; el.classList.remove('on'); wake(); };
   el.addEventListener('pointerdown', ev => { if (finger != null) return; ev.preventDefault(); finger = ev.pointerId; el.setPointerCapture(finger); el.classList.add('on'); document.body.classList.remove('fresh'); move(ev); }); el.addEventListener('pointermove', ev => { if (ev.pointerId === finger) move(ev); });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, drop); el.addEventListener('touchstart', ev => ev.preventDefault(), { passive: false }); addEventListener('blur', () => drop());
@@ -481,14 +562,15 @@ for (const [name, to] of Object.entries(sticks)) {
 /** Whether you would be standing in something. */
 function blocked(x, z) {
   if (z < -D2 + 0.95 || z > D2 - 0.35 || Math.abs(x) > W2 - (z < 1.35 ? 0.68 : 0.35)) return true;
+  if (cabinetOn() && Math.abs(x) < 1.7 && z > D2 - 0.62) return true;
   if (SEATS[room.seats?.style] !== SEATS.none && Math.abs(x) < 1.4 && z > 0.5 && z < 1.85) return true;
   return room.props !== false && !!lookNow().table && Math.abs(x) < 0.68 && z > -0.2 && z < 0.7;
 }
 function walkAbout(dt) {
   if (held || editing) return; let live = false; const k = 1 - Math.exp(-dt * 14);
-  for (const n of ['walk', 'turn']) for (const a of ['x', 'y']) { pushing[n][a] += (sticks[n][a] - pushing[n][a]) * k; if (Math.abs(pushing[n][a]) < 0.002 && !sticks[n][a]) pushing[n][a] = 0; else live = true; }
+  for (const n of ['walk', 'turn']) for (const a of ['x', 'y']) { pushing[n][a] += (sticks[n][a] - pushing[n][a]) * (n === 'turn' ? 1 : k); if (Math.abs(pushing[n][a]) < 0.002 && !sticks[n][a]) pushing[n][a] = 0; else live = true; }
   if (!live) return; if (mode !== 'free') { mode = 'free'; near = null; Object.assign(goal, cam); back(); } wake(120); const { walk, turn: look } = pushing, both = (p, v) => { goal[p] += v; cam[p] += v; };
-  both('yaw', -look.x * dt * 2); const p = clamp(goal.pitch - look.y * dt * 1.36, -1, 0.8); both('pitch', p - goal.pitch); goal.y = 1.6;
+  both('yaw', -look.x * dt * 1.35); const p = clamp(goal.pitch - look.y * dt * 0.95, -1, 0.8); both('pitch', p - goal.pitch); goal.y = 1.6;
   const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), pace = dt * 2.3, dx = (walk.x * c + walk.y * s) * pace, dz = (walk.y * c - walk.x * s) * pace, inside = blocked(goal.x, goal.z);
   if (inside) { // set down somewhere tight, such as right at a shelf: any step towards the middle of the rug is fine
     const far = (x, z) => Math.hypot(x, z + 0.8); if (far(goal.x + dx, goal.z + dz) < far(goal.x, goal.z)) { both('x', dx); both('z', dz); }
@@ -526,17 +608,18 @@ function pace(dt) { if (moving || dt >= 0.05) return; slow = clamp(slow + (dt > 
 let editing = null, saveTimer;
 const keep = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => api('cave', 'PUT', room).catch(e => hint(e.message)), 500); };
 const REDRAW = { consoles: drawConsoles, posters: drawPosters, cutouts: drawCutouts }, COUNT = { consoles: CONSOLE_AT.length, posters: POSTER_AT.length, cutouts: CUTOUT_AT.length };
+const covered = (tab, i) => tab === 'posters' && i === 4 && cabinetOn(); // the 100% cabinet stands there
 function drawMarks() { // a plus on every empty spot of the kind being edited
   clear(marks); if (!editing || !REDRAW[editing.tab]) { wake(); return; }
   const tab = editing.tab, map = paint(96, 96, g => { g.fillStyle = '#ffd21f'; g.beginPath(); g.arc(48, 48, 44, 0, 7); g.fill(); g.strokeStyle = '#15171c'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.moveTo(48, 28); g.lineTo(48, 68); g.moveTo(28, 48); g.lineTo(68, 48); g.stroke(); });
-  for (let i = 0; i < COUNT[tab]; i++) if (!room[tab][i]) { const s = new T.Sprite(new T.SpriteMaterial({ map, toneMapped: false })), at = tab === 'consoles' ? [CONSOLE_AT[i][0], CONSOLE_AT[i][1] + 0.13, CONSOLE_AT[i][2]] : tab === 'posters' ? POSTER_AT[i].slice(0, 3).map((v, n) => (n === 1 ? v : v * 0.98)) : [CUTOUT_AT[i][0], 0.9, CUTOUT_AT[i][1]]; s.position.set(...at); s.scale.setScalar(tab === 'consoles' ? 0.14 : 0.28); Object.assign(s.userData, { kind: tab, slot: i }); marks.add(s); }
+  for (let i = 0; i < COUNT[tab]; i++) if (!room[tab][i] && !covered(tab, i)) { const s = new T.Sprite(new T.SpriteMaterial({ map, toneMapped: false })), at = tab === 'consoles' ? [CONSOLE_AT[i][0], CONSOLE_AT[i][1] + 0.13, CONSOLE_AT[i][2]] : tab === 'posters' ? POSTER_AT[i].slice(0, 3).map((v, n) => (n === 1 ? v : v * 0.98)) : [CUTOUT_AT[i][0], 0.9, CUTOUT_AT[i][1]]; s.position.set(...at); s.scale.setScalar(tab === 'consoles' ? 0.14 : 0.28); Object.assign(s.userData, { kind: tab, slot: i }); marks.add(s); }
   wake();
 }
 const OVER = { consoles: { x: 2.2, y: 1.45, z: -0.55, yaw: -0.02, pitch: -0.05 }, posters: { x: 0.7, y: 1.6, z: 0.2, yaw: 0.62, pitch: 0 }, cutouts: { x: 0.4, y: 1.5, z: 0.1, yaw: 0.6, pitch: -0.1 }, room: { x: 0.5, y: 1.5, z: 1.1, yaw: 0.75, pitch: -0.05 }, look: { x: 0.35, y: 1.5, z: 2.1, yaw: 0.12, pitch: -0.1 } };
 function customize(on) {
   letGo(true); editing = on ? { tab: 'consoles', slot: null } : null; $('#sheet').hidden = !on; $('#dock').hidden = !!on; $('#top').hidden = !!on; showSticks(); if (on) { mode = 'view'; near = null; openTab('consoles'); } else { clear(marks); toRoom(); }
 }
-const SEE = { seats: { x: 0, y: 1.55, z: -1.5, yaw: Math.PI, pitch: -0.42 }, rug: { x: 0, y: 2.1, z: 0.9, yaw: 0, pitch: -0.95 } };
+const SEE = { seats: { x: 0, y: 1.55, z: -1.5, yaw: Math.PI, pitch: -0.42 }, rug: { x: 0, y: 2.1, z: 0.9, yaw: 0, pitch: -0.95 }, best: { x: 0, y: 1.75, z: -0.75, yaw: Math.PI, pitch: 0.02 }, now: { x: 0, y: 1.05, z: -1.15, yaw: 0, pitch: -0.12 } };
 const repanel = () => { const at = $('#panel').scrollTop; panel(); $('#panel').scrollTop = at; };
 function openTab(tab) { editing = { tab, slot: null }; go(OVER[tab]); drawMarks(); panel(); }
 function pick(tab, slot) { editing = { tab, slot }; go(viewOf(tab, slot)); drawMarks(); panel(); }
@@ -548,8 +631,8 @@ function panel() {
   const { tab, slot } = editing, tabs = { consoles: 'Consoles', posters: 'Posters', cutouts: 'Cutouts', room: 'Room' }; let html;
   if (tab === 'room') html = `<label class="field">Neon sign<input id="sign" maxlength="22" value="${esc(room.sign)}" placeholder="Leave blank for no sign"></label>
     <div class="field">Room<div class="picks">${Object.entries(LOOKS).map(([k, { name }]) => `<button data-theme="${k}" aria-pressed="${k === room.theme}">${name}</button>`).join('')}</div></div><label class="switch">Plants and props<input type="checkbox" id="with-props" ${room.props === false ? '' : 'checked'}></label><div class="field">Bookcases and shelves<div class="picks">${choices('wood', WOODS, room.wood)}</div></div><div class="field">Seats<div class="picks">${choices('seats', SEATS, room.seats?.style)}</div>${!SEATS[room.seats?.style] || room.seats.style === 'none' ? '' : swatches('seat-dye', DYES, room.seats.color ?? DYES[0])}</div>
-    <div class="field">Rug<div class="picks">${choices('rug', RUGS, room.rug?.style)}</div>${!RUGS[room.rug?.style] || room.rug.style === 'none' ? '' : swatches('rug-dye', DYES, room.rug.color)}</div><label class="switch">Put the backlog on the shelves too<input type="checkbox" id="with-backlog" ${room.backlog ? 'checked' : ''}></label>${models.length ? `<div class="field">3D model credits<ul class="credits">${models.map(m => `<li><a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.title)}</a> by ${esc(m.by)}</li>`).join('')}</ul></div><p class="soft">From Sketchfab, used under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changed to load faster and fit the room.</p>` : ''}<p class="soft">Room materials, furniture and plants from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p>`;
-  else if (slot == null) html = `<p class="soft">${{ consoles: 'Pick a spot to add a console. The designs are made for this room. Name each one after yours.', posters: 'Pick a frame, then a game from your log or a picture of your own.', cutouts: 'Stand-up cutouts. A picture with a see-through background is cut out around its shape.' }[tab]}</p><div class="grid">${Array.from({ length: COUNT[tab] }, (_, i) => { const it = room[tab][i]; return `<button class="slot ${it ? '' : 'empty'}" data-slot="${i}">${it ? esc(nameOf(tab, it)) : '+ Add'}<small>${SPOT_NAME[tab](i)}</small></button>`; }).join('')}</div>`;
+    <div class="field">Rug<div class="picks">${choices('rug', RUGS, room.rug?.style)}</div>${!RUGS[room.rug?.style] || room.rug.style === 'none' ? '' : swatches('rug-dye', DYES, room.rug.color)}</div><label class="switch">Now playing shelf, under the TV<input type="checkbox" id="with-now" ${room.nowShelf === false ? '' : 'checked'}></label><label class="switch">100% cabinet, on the back wall<input type="checkbox" id="with-best" ${cabinetOn() ? 'checked' : ''}></label>${cabinetOn() && room.posters[4] ? '<p class="soft">Your middle poster on the back wall is behind the cabinet. It comes back when you turn this off.</p>' : ''}<label class="switch">Put the backlog on the shelves too<input type="checkbox" id="with-backlog" ${room.backlog ? 'checked' : ''}></label>${models.length ? `<div class="field">3D model credits<ul class="credits">${models.map(m => `<li><a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.title)}</a> by ${esc(m.by)}</li>`).join('')}</ul></div><p class="soft">From Sketchfab, used under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changed to load faster and fit the room.</p>` : ''}<p class="soft">Room materials, furniture and plants from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p>`;
+  else if (slot == null) html = `<p class="soft">${{ consoles: 'Pick a spot to add a console. The designs are made for this room. Name each one after yours.', posters: 'Pick a frame, then a game from your log or a picture of your own.', cutouts: 'Stand-up cutouts. A picture with a see-through background is cut out around its shape.' }[tab]}</p><div class="grid">${Array.from({ length: COUNT[tab] }, (_, i) => { const it = room[tab][i]; return covered(tab, i) ? '' : `<button class="slot ${it ? '' : 'empty'}" data-slot="${i}">${it ? esc(nameOf(tab, it)) : '+ Add'}<small>${SPOT_NAME[tab](i)}</small></button>`; }).join('')}</div>`;
   else if (tab === 'consoles') {
     const c = room.consoles[slot]; html = `<button class="back" data-do="spots">‹ All spots</button>${models.some(m => m.for === 'console') ? `<div class="field">Real consoles<div class="picks">${models.filter(m => m.for === 'console').map(m => `<button data-kind="model-${m.id}" aria-pressed="${c?.kind === `model-${m.id}`}">${esc(m.name)}</button>`).join('')}</div></div>` : ''}<div class="field">Room designs<div class="picks">${Object.entries(KINDS).filter(([k]) => !k.startsWith('model-')).map(([k, [n]]) => `<button data-kind="${k}" aria-pressed="${c?.kind === k}">${n}</button>`).join('')}</div></div>
       ${c?.kind === 'photo' ? `<label class="btn main">${c.pic ? 'Choose another photo' : 'Choose a photo'}<input type="file" id="file" accept="image/*" hidden></label><p class="soft">On iPhone, press and hold the console in the photo to lift it off the background, save that, and it’s cut out around its shape here.</p>` : c && !c.kind.startsWith('model-') ? `<div class="field">Colour<div class="swatches">${PAINT.map(p => `<button data-paint="${p}" aria-label="Colour ${p}" aria-pressed="${p === c.color}" style="background:${p}"></button>`).join('')}</div></div>` : ''}${c ? `<label class="field">Name plate<input id="plate" maxlength="24" value="${esc(c.name)}" placeholder="What’s it called?"></label><button class="btn" data-do="remove">Remove</button>` : ''}`;
@@ -597,7 +680,7 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('input', ev => {
   const t = ev.target; if (t.id === 'find') $('#found').innerHTML = finds(t.value); else if (t.id === 'sign') { room.sign = t.value; keep(); drawSign(); }
-  else if (t.id === 'plate') { room.consoles[editing.slot].name = t.value; keep(); drawConsoles(); } else if (t.id === 'with-props') { room.props = t.checked; keep(); drawProps(); } else if (t.id === 'with-backlog') { room.backlog = t.checked; keep(); fillShelves(); } else if (t.id === 'file' && t.files[0]) upload(t.files[0]);
+  else if (t.id === 'plate') { room.consoles[editing.slot].name = t.value; keep(); drawConsoles(); } else if (t.id === 'with-now') { room.nowShelf = t.checked; keep(); go(SEE.now); drawNow(); } else if (t.id === 'with-best') { room.cabinet = t.checked; keep(); go(SEE.best); drawBest(); drawPosters(); repanel(); } else if (t.id === 'with-props') { room.props = t.checked; keep(); drawProps(); } else if (t.id === 'with-backlog') { room.backlog = t.checked; keep(); fillShelves(); } else if (t.id === 'file' && t.files[0]) upload(t.files[0]);
 });
 const sorts = () => { $('#sorts').innerHTML = Object.entries(SORTS).map(([k, [n]]) => `<button data-sort="${k}" aria-pressed="${k === room.sort}">${n}</button>`).join(''); };
 
@@ -612,9 +695,9 @@ const fits = r => r && SORTS[r.sort] && (LOOKS[r.theme] || RENAMED[r.theme]) && 
 (async () => {
   try {
     const [log, cave, list] = await Promise.all([api('entries'), api('cave'), Promise.all(['', 'mine/'].map(d => fetch(`/models/${d}models.json`).then(r => (r.ok ? r.json() : [])).then(l => l.map(m => ({ ...m, mine: !!d }))).catch(() => []))).then(([shared, mine]) => [...shared.filter(m => !mine.some(o => o.id === m.id)), ...mine]), document.fonts?.load('800 40px Archivo').catch(() => {})]);
-    games = log.entries; patches = cave.spines ?? {}; const first = starter(); room = fits(cave.room) ? cave.room : first; if (RENAMED[room.theme]) { Object.assign(room, { theme: RENAMED[room.theme], seats: null, rug: null, wood: null }); keep(); } models = list; for (const m of models) if (m.for === 'console') KINDS[`model-${m.id}`] = [m.name, null]; moveIn(); size(); sorts(); buildGames(); fillShelves(true); drawConsoles(); drawTv(); drawCutouts(); drawTheme(); await Promise.race([fetchScans(lookNow().needs), new Promise(d => setTimeout(d, 6000))]);
+    games = log.entries; patches = cave.spines ?? {}; const first = starter(); room = fits(cave.room) ? cave.room : first; if (RENAMED[room.theme]) { Object.assign(room, { theme: RENAMED[room.theme], seats: null, rug: null, wood: null }); keep(); } models = list; for (const m of models) if (m.for === 'console') KINDS[`model-${m.id}`] = [m.name, null]; moveIn(); size(); sorts(); buildGames(); fillShelves(true); drawConsoles(); drawTv(); drawCutouts(); drawBest(); drawTheme(); await Promise.race([fetchScans(lookNow().needs), new Promise(d => setTimeout(d, 6000))]);
     $('#dock').hidden = false; showSticks(); document.body.classList.add('fresh'); setTimeout(() => document.body.classList.remove('fresh'), 5000); $('#wait').classList.add('off'); if (!calm) { cam.yaw = 1.5; } last = performance.now(); requestAnimationFrame(frame); setTimeout(dyeSpines, 2500); setTimeout(() => hint(touchy ? 'Left stick walks, right stick looks. Tap a bookcase to walk up to it.' : 'Drag to look around. Tap a bookcase to walk up to it.'), 900);
   } catch (e) { console.error(e); $('#wait').textContent = e.message || 'The room couldn’t open.'; }
 })();
-window.cave = { hop, go: v => { mode = 'view'; near = null; go(v); }, at: () => ({ ...cam, mode }), weight: () => ({ ...renderer.info.render, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries }), themes: () => Object.keys(LOOKS).filter(k => k !== room.theme).concat(room.theme), warm: () => Promise.all(Object.values(LOOKS).map(l => fetchScans(l.needs))), theme: k => { Object.assign(room, { theme: k, seats: null, rug: null, wood: null }); drawTheme(); }, see: k => { letGo(true); mode = 'view'; near = null; go({ start: home(), look: OVER.look, left: { x: 1.6, y: 1.5, z: 1.4, yaw: 0.85, pitch: -0.04 }, right: { x: -1.6, y: 1.5, z: 1.4, yaw: -0.85, pitch: -0.04 }, back: { x: 0, y: 1.55, z: -1.9, yaw: Math.PI, pitch: -0.1 }, seat: { x: 0.6, y: 1.35, z: -0.9, yaw: Math.PI + 0.2, pitch: -0.3 }, tv: { x: 0.3, y: 1.2, z: -1.2, yaw: 0.1, pitch: -0.15 } }[k]); }, tour: k => { letGo(true); mode = 'view'; near = null; go(OVER[k]); }, sort: () => { room.sort = room.sort === 'rating' ? 'completion' : 'rating'; sorts(); fillShelves(); }, wide: () => { mode = 'view'; near = null; go({ x: 0.9, y: 1.45, z: -0.7, yaw: Math.PI / 2, pitch: -0.06 }); }, hold: id => { const i = games.findIndex(e => e.id === id), p = spots[i]?.at; if (p) { toShelf(p.wall, p.u, p.y + 0.15); setTimeout(() => hold(i), 700); } } }; // for the reel
+window.cave = { hop, bests: () => bestOnes().length, layout, go: v => { mode = 'view'; near = null; go(v); }, at: () => ({ ...cam, mode }), weight: () => ({ ...renderer.info.render, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries }), themes: () => Object.keys(LOOKS).filter(k => k !== room.theme).concat(room.theme), warm: () => Promise.all(Object.values(LOOKS).map(l => fetchScans(l.needs))), theme: k => { Object.assign(room, { theme: k, seats: null, rug: null, wood: null }); drawTheme(); }, see: k => { letGo(true); mode = 'view'; near = null; go({ start: home(), best: SEE.best, now: SEE.now, look: OVER.look, left: { x: 1.6, y: 1.5, z: 1.4, yaw: 0.85, pitch: -0.04 }, right: { x: -1.6, y: 1.5, z: 1.4, yaw: -0.85, pitch: -0.04 }, back: { x: 0, y: 1.55, z: -1.9, yaw: Math.PI, pitch: -0.1 }, seat: { x: 0.6, y: 1.35, z: -0.9, yaw: Math.PI + 0.2, pitch: -0.3 }, tv: { x: 0.3, y: 1.2, z: -1.2, yaw: 0.1, pitch: -0.15 } }[k]); }, tour: k => { letGo(true); mode = 'view'; near = null; go(OVER[k]); }, sort: () => { room.sort = room.sort === 'rating' ? 'completion' : 'rating'; sorts(); fillShelves(); }, wide: () => { mode = 'view'; near = null; go({ x: 0.9, y: 1.45, z: -0.7, yaw: Math.PI / 2, pitch: -0.06 }); }, hold: id => { const i = games.findIndex(e => e.id === id), p = spots[i]?.at; if (p) { toShelf(p.wall, p.u, p.y + 0.15); setTimeout(() => hold(i), 700); } } }; // for the reel
 addEventListener('pageshow', ev => { if (ev.persisted) location.reload(); }); // back from the log: show any changes

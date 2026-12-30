@@ -90,6 +90,7 @@ const scenes = {
     if (!await until(() => cave.contentDocument.querySelector('#wait.off'), 4000)) return;
     const c = cave.contentWindow.cave; c.warm(); await scene('cave', 'Then step inside it', '#0d101a'); pose(0, 0, 1.03); await pause(1300); c.wide(); await pause(1000); c.sort(); call('#one', 'Re-sort the shelves in 3D', -9, 22); await pause(2000); $('#one').classList.remove('on');
     if (star) { c.hold(star.id); await pause(1000); call('#two', 'Pick up any game', 108, 64); await pause(1500); $('#two').classList.remove('on'); }
+    if (c.bests()) { await hush(); say('Finish it all, show it off'); c.see('best'); await pause(1500); call('#one', 'Every 100% game gets a place', -9, 24); await pause(2000); $('#one').classList.remove('on'); }
     await hush(); say('Make the room yours'); c.tour('consoles'); await pause(700); call('#one', 'Your real consoles, in 3D', -9, 70); await pause(1900); $('#one').classList.remove('on'); c.see('look'); await pause(700); call('#two', 'Four rooms, each with its own look', 108, 74); for (const t of c.themes()) { c.theme(t); await pause(1700); }
   },
   async more() {
