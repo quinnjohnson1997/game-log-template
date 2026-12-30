@@ -69,6 +69,43 @@ const globe = (x, y, z, r, color = '#fff2d8') => { const g = new T.Group(), s = 
 const lampAt = [-1.75, 1.25];
 const floorLamp = (metal, shade, light) => { const [x, z] = lampAt, g = new T.Group(), s = new T.Mesh(new T.CylinderGeometry(0.13, 0.21, 0.27, 28, 1, true), new T.MeshStandardMaterial({ color: shade, emissive: light, emissiveIntensity: 0.9, side: T.DoubleSide })); s.position.set(x, 1.45, z); g.add(tube(0.16, 0.17, 0.03, metal, x, 0.015, z), tube(0.014, 0.014, 1.35, metal, x, 0.7, z, 10), s, under(0.6, 0.6, x, z)); return g; };
 
+/* ---------- Vines: every leaf in one draw, every stem in another ---------- */
+const V = (x, y, z) => new T.Vector3(x, y, z);
+let leafArt; const leaf = () => (leafArt ??= shadeOf(64, 64, (g, w) => { g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, w, w); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(32, 64); g.lineTo(32, 4); g.stroke(); g.lineWidth = 1.4; for (let y = 56; y > 12; y -= 10) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(32, y); g.quadraticCurveTo(32 + s * 16, y - 4, 32 + s * 27, y - 17); g.stroke(); } }));
+/** paths: [points, which way the leaves face, leaf size, leaves per metre]. The same every time, so a room looks like itself. */
+function vines(paths) {
+  let seed = 41; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, j = k => (r() - 0.5) * 2 * k, leaves = [], stems = [], X = V(), Y = V(), Z = V(), M = () => new T.Matrix4(), side = V();
+  for (const [pts, out, size = 0.085, thick = 46] of paths) {
+    const curve = new T.CatmullRomCurve3(pts); let long = 0; for (let i = 1; i < pts.length; i++) long += pts[i].distanceTo(pts[i - 1]); const n = Math.ceil(long / 0.05), at = Array.from({ length: n + 1 }, (_, i) => curve.getPoint(i / n));
+    for (let i = 0; i < n; i++) { Y.subVectors(at[i + 1], at[i]); const l = Y.length(); Y.normalize(); stems.push(M().compose(at[i].clone().lerp(at[i + 1], 0.5), new T.Quaternion().setFromUnitVectors(V(0, 1, 0), Y), V(1, l * 1.1, 1).multiply(V(1 - (i / n) * 0.55, 1, 1 - (i / n) * 0.55)))); }
+    for (let i = 0, count = Math.round(long * thick); i < count; i++) {
+      const t = (i + r()) / count, p = curve.getPoint(t); Y.subVectors(curve.getPoint(Math.min(1, t + 0.01)), curve.getPoint(Math.max(0, t - 0.01))).normalize(); side.crossVectors(Y, out).normalize();
+      Y.multiplyScalar(0.35).addScaledVector(side, (i % 2 ? 1 : -1) * (0.55 + r() * 0.5)).addScaledVector(out, 0.22 + r() * 0.3).add(V(j(0.25), -0.45 + j(0.25), j(0.25))).normalize(); Z.copy(out).add(V(j(0.5), 0.35 + j(0.4), j(0.5))); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y).normalize();
+      const k = size * (1.15 - t * 0.45) * (0.55 + r() * 0.95); leaves.push([M().makeBasis(X.clone().multiplyScalar(k), Y.clone().multiplyScalar(k), Z.clone().multiplyScalar(k)).setPosition(p.addScaledVector(out, 0.008 + r() * 0.02)), new T.Color().setHSL(0.29 + j(0.045), 0.5 + j(0.12), 0.1 + r() ** 2 * 0.2 + t * 0.05)]);
+    }
+  }
+  const shape = new T.PlaneGeometry(1, 1, 2, 3), p = shape.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 0.5, s = Math.sign(p.getX(i)), w = [0.2, 0.47, 0.34, 0][Math.round(y * 3)]; p.setXYZ(i, s * w, y * 1.05 - (y < 0.1 && s ? 0.07 : 0), Math.abs(s) * 0.1 - y * y * 0.18); } shape.computeVertexNormals();
+  const L = new T.InstancedMesh(shape, new T.MeshStandardMaterial({ map: leaf(), roughness: 0.5, side: T.DoubleSide }), leaves.length), S = new T.InstancedMesh(new T.CylinderGeometry(0.0055, 0.0055, 1, 5), mat('#5a5a32', 0.9), stems.length); leaves.forEach(([m, c], i) => { L.setMatrixAt(i, m); L.setColorAt(i, c); }); stems.forEach((m, i) => S.setMatrixAt(i, m));
+  L.material.userData.shared = S.material.userData.shared = true; L.castShadow = L.receiveShadow = true; const g = new T.Group(); g.add(L, S); return g;
+}
+/** Where the vines go in the Plant den: over both bookcases, up the walls, round the TV and off the plant shelf. */
+function overgrown() {
+  let seed = 7; const r = () => (seed = (seed * 48271) % 2147483647) / 2147483647, j = k => (r() - 0.5) * 2 * k, all = [], TOP = 2.47;
+  const fall = (x, y, z, long, out, sway = 0.05, size, thick) => { const flat = V(Math.abs(out.z), 0, Math.abs(out.x)), pts = []; for (let d = 0; d <= long + 0.001; d += Math.min(0.22, long / 3)) pts.push(V(x, Math.max(0.03, y - d), z).addScaledVector(flat, d ? j(sway) : 0).addScaledVector(out, d ? r() * 0.02 : 0)); all.push([pts, out, size, thick]); };
+  const run = (a, b, dip, out, size, thick) => { const n = Math.ceil(a.distanceTo(b) / 0.3), pts = Array.from({ length: n + 1 }, (_, i) => a.clone().lerp(b, i / n).add(V(0, j(dip), 0)).addScaledVector(out, r() * 0.03)); all.push([pts, out, size, thick]); };
+  for (const s of [-1, 1]) {
+    const front = V(-s, 0, 0), x = s * 3.375, end = V(0, 0, 1); run(V(x, TOP + 0.02, -2.62), V(x, TOP + 0.02, 1.1), 0.022, front, 0.09, 60); run(V(s * 3.55, TOP + 0.05, 1.05), V(s * 3.55, TOP + 0.05, -2.6), 0.03, V(0, 1, 0), 0.1, 40); // along the top
+    for (const [z, l] of [[-2.615, 2.15], [-0.805, 1.5], [-0.76, 2.05], [1.055, 2.35]]) { fall(x, TOP, z, l + j(0.15), front, 0.016, z < -1 || z > 1 ? 0.07 : 0.054, 50); if (z < -1 || z > 1) fall(x, TOP, z, l * (0.45 + r() * 0.25), front, 0.03, 0.078, 40); } // down the uprights, clear of the spines
+    for (const z of [-2.1, -1.5, -0.35, 0.35]) fall(x + s * -0.02, TOP, z, 0.2 + r() * 0.16, front, 0.03, 0.062, 40); // short ones over the top shelf
+    for (const [dx, l] of [[0.03, 2.35], [0.09, 1.5], [0.15, 2.2], [0.21, 1.75], [0.27, 1.95]]) fall(s * (3.39 + dx), TOP, 1.095, l, end, 0.06, 0.11, 50); // the end panels are covered
+    for (const [x_, l] of [[3.44, 2], [3.56, 1.4]]) fall(s * x_, TOP, -2.655, l, V(0, 0, -1), 0.06, 0.09); for (const [x_, l] of [[3.44, 0.34], [3.55, 0.24]]) fall(s * x_, 2.44, -2.585, l, end, 0.03, 0.07); const wall = s * 3.685; run(V(wall, TOP + 0.1, 0.9), V(wall, 2.62, 3.1), 0.05, front, 0.09, 48); fall(wall, 2.62, 3.05, 1.75, front, 0.06, 0.09); fall(wall, 2.6, 1.17, 1.9, front, 0.04, 0.085); run(V(wall, 2.86, -3.1), V(wall, 2.8, 1), 0.05, front, 0.085, 40);
+    fall(s * 1.18, 2.84, D2 - 0.015, 1.35, V(0, 0, -1), 0.06, 0.085); fall(s * 3.42, 2.84, D2 - 0.015, 2.3, V(0, 0, -1), 0.07, 0.095); run(V(s * 3.65, 2.84, D2 - 0.015), V(0, 2.8, D2 - 0.015), 0.07, V(0, 0, -1), 0.09, 50); fall(s * 0.3, 2.82, D2 - 0.015, 0.3 + r() * 0.2, V(0, 0, -1), 0.05, 0.08); fall(s * 3.1, 2.84, D2 - 0.015, 0.6, V(0, 0, -1), 0.05, 0.08); fall(s * 0.95, 2.84, D2 - 0.015, 0.42, V(0, 0, -1), 0.04, 0.07);
+    for (let i = 0; i < 6; i++) { const a = i * 1.05 + s, d = V(Math.cos(a), 0, Math.sin(a)); all.push([[V(s * 2.45, 2.2, 1.95), V(s * 2.45, 2.24, 1.95).addScaledVector(d, 0.13), V(s * 2.45, 2.02, 1.95).addScaledVector(d, 0.2), V(s * 2.45, 1.8 - r() * 0.3, 1.95).addScaledVector(d, 0.18)], d, 0.07, 46]); } // out of the hanging pots
+  }
+  const f = V(0, 0, 1), z = FRONT + 0.015; run(V(-3.65, 2.89, z), V(3.65, 2.89, z), 0.03, f, 0.08, 46); for (const [x, l] of [[-2.75, 0.42], [2.1, 0.3], [2.75, 0.36]]) fall(x, 2.88, z, l, f, 0.05, 0.08); fall(-3.58, 2.86, z, 2.3, f, 0.06, 0.095); fall(-3.36, 2.86, z, 1.5, f, 0.05, 0.085); fall(-2.1, 2.86, z, 0.75, f, 0.05, 0.08); fall(-1.23, 2.86, z, 1.55, f, 0.03, 0.07); fall(1.25, 2.86, z, 2.05, f, 0.035, 0.075); fall(3.58, 2.86, z, 2.5, f, 0.05, 0.095);
+  for (const [x, l] of [[1.42, 0.95], [1.56, 0.4], [3.12, 0.45], [3.28, 1.4]]) fall(x, 2.35, FRONT + 0.25, l, f, 0.03, 0.07); return vines(all);
+}
+
 /* ---------- Shell pieces ---------- */
 const FRONT = -D2, black = shared(mat('#0c0d11', 0.4)), inkMetal = shared(mat('#17181d', 0.38, { metalness: 0.6 }));
 /** Floor to ceiling glass from x0 to x1 on the front (or back) wall, with the view a few metres outside. */
@@ -133,7 +170,7 @@ export const LOOKS = {
     },
   },
   plants: {
-    name: 'Plant den', neon: '#ff9a4d', wood: 'oak', needs: ['plaster', 'planks', 'veneer', 'teddy', 'cord', 'velvet'], strips: '#ffe2b8', halo: 0.3, exposure: 1.02,
+    name: 'Plant den', table: true, neon: '#ff9a4d', wood: 'oak', needs: ['plaster', 'planks', 'veneer', 'teddy', 'cord', 'velvet'], strips: '#ffe2b8', halo: 0.3, exposure: 1.02,
     lights: { sky: ['#eef3ff', '#9a8a78', 1.0], key: ['#fff6ea', 22], neon: ['#ff9a4d', 2.2], tv: ['#ff8a3c', 2.6, -1.3, 0.75, -2.8], left: ['#fff1e0', 2.2, -1.6, 1.8, -0.4], right: ['#fff1e0', 2.2, 1.6, 1.8, -0.4], lamp: ['#ffcf96', 3], rear: ['#f3f4ff', 3.4, 0, 1.7, 1.6], shelf: ['#ffe6c4', 2.4] },
     shell(g) {
       walls(g, { front: scan('plaster', '#2b3a37', { rough: 0.9 }), side: scan('plaster', '#f3ede2', { rough: 0.95 }) }); g.add(floorOf(scan('planks', '#e8c79c', { rough: 0.9 })), ceilingOf(scan('plaster', '#f7f3ea', { rough: 1 }))); skirting(g, shared(mat('#ece7dd', 0.6)));
@@ -146,12 +183,13 @@ export const LOOKS = {
     async props(g) {
       g.add(mushroom(-1.24, 0.45, FRONT + 0.25, 1.05), globe(1.25, 0.45, FRONT + 0.22, 0.075), floorLamp(scan('veneer', '#c99a6a'), '#fff0d6', '#ffbe72'));
       const pouf = lay(box(0.74, 0.32, 0.52, scan('teddy', '#e9dcc6', { bump: 1.5 }), 0, 0.16, 0.24, 0.1)), tray = tube(0.2, 0.2, 0.018, scan('veneer', '#8a5a38', { rough: 0.5 }), 0, 0.33, 0.24, 40); g.add(pouf, tray, under(1.1, 0.9, 0, 0.24, 0.7, 0.024), mug(0.1, 0.338, 0.3, '#2f5d4a'));
-      const L = FRONT + 0.13, all = await Promise.all([prop('plant-aloe', 0.19, -0.06, 0.338, 0.22, 1), prop('plant-leafy', 0.42, 1.68, 2.345, L, 0.3), prop('plant-aloe', 0.22, 2.06, 2.345, L, 1.2), prop('plant-leafy', 0.36, 2.5, 2.345, L, 2.4), prop('plant-aloe', 0.2, 2.98, 2.345, L, 3), prop('plant-tall', 1.3, -1.52, 0, FRONT + 0.4, 0.4), prop('plant-leafy', 0.85, -3.28, 0, 2.75, 0.6), prop('plant-tall', 1.5, 3.25, 0, 2.7, 2), prop('plant-leafy', 0.46, -3.5, 2.46, -2.3, 1), prop('plant-leafy', 0.44, -3.5, 2.46, -0.7, 2.2), prop('plant-aloe', 0.27, -3.5, 2.46, 0.6), prop('plant-leafy', 0.46, 3.5, 2.46, -2.2, 3), prop('plant-aloe', 0.27, 3.5, 2.46, -1.2), prop('plant-leafy', 0.44, 3.5, 2.46, 0.4, 5)]);
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const a = i * 2.1, c = tube(0.0025, 0.0025, 0.72, inkMetal, s * 2.45 + Math.cos(a) * 0.06, 2.6, 1.95 + Math.sin(a) * 0.06, 5); c.rotation.set(Math.sin(a) * -0.16, 0, Math.cos(a) * 0.16); g.add(c); }
+      g.add(overgrown()); const L = FRONT + 0.13, all = await Promise.all([prop('plant-aloe', 0.19, -0.06, 0.338, 0.22, 1), prop('plant-leafy', 0.42, 1.68, 2.345, L, 0.3), prop('plant-aloe', 0.22, 2.06, 2.345, L, 1.2), prop('plant-leafy', 0.36, 2.5, 2.345, L, 2.4), prop('plant-aloe', 0.2, 2.98, 2.345, L, 3), prop('plant-tall', 1.3, -1.52, 0, FRONT + 0.4, 0.4), prop('plant-leafy', 0.85, -3.28, 0, 2.75, 0.6), prop('plant-tall', 1.5, 3.25, 0, 2.7, 2), prop('plant-leafy', 0.46, -3.5, 2.46, -2.3, 1), prop('plant-leafy', 0.44, -3.5, 2.46, -0.7, 2.2), prop('plant-aloe', 0.27, -3.5, 2.46, 0.6), prop('plant-leafy', 0.46, 3.5, 2.46, -2.2, 3), prop('plant-aloe', 0.27, 3.5, 2.46, -1.2), prop('plant-leafy', 0.44, 3.5, 2.46, 0.4, 5), prop('plant-leafy', 0.44, -2.45, 2.06, 1.95, 1), prop('plant-leafy', 0.44, 2.45, 2.06, 1.95, 4), prop('plant-aloe', 0.24, -3.5, 2.46, -1.5), prop('plant-leafy', 0.6, 3.3, 0, 1.5, 2)]);
       g.add(...all.filter(Boolean), under(0.7, 0.7, -1.52, FRONT + 0.4), under(1, 1, -3.28, 2.75), under(0.9, 0.9, 3.25, 2.7));
     },
   },
   skyline: {
-    name: 'Skyline', neon: '#ff3fa4', wood: 'black', needs: ['plaster', 'planks', 'leather', 'teddy', 'city', 'clouds'], strips: '#35e4ff', edge: '#ff3fa4', halo: 0.5, hung: [0, 3, 4, 5], exposure: 1.1,
+    name: 'Skyline', table: true, neon: '#ff3fa4', wood: 'black', needs: ['plaster', 'planks', 'leather', 'teddy', 'city', 'clouds'], strips: '#35e4ff', edge: '#ff3fa4', halo: 0.5, hung: [0, 3, 4, 5], exposure: 1.1,
     lights: { sky: ['#a3b0f0', '#4a3a5c', 1.35], key: ['#dfe2ff', 20], neon: ['#ff3fa4', 4], tv: ['#ff5aa6', 3], left: ['#22d4ff', 11, -2.3, 2.5, -0.3], right: ['#ff3fa4', 11, 2.3, 2.5, -0.3], lamp: ['#22d4ff', 5, -1.6, 0.6, 1.2], rear: ['#c0a8f2', 11, 0, 2, 2], shelf: ['#8cecff', 4] },
     shell(g) {
       const panel = scan('plaster', '#3a3c48', { rough: 0.5, bump: 0.5 }), side = scan('plaster', '#3a3a48', { rough: 0.7 }); walls(g, { front: panel, side, from: -1.42, glazed: true });
@@ -171,7 +209,7 @@ export const LOOKS = {
     },
   },
   starlight: {
-    name: 'Starlight', neon: '#c86bff', wood: 'white', needs: ['plaster', 'boards', 'velvet', 'veneer', 'weave'], strips: '#35dcff', edge: '#ff8ae0', halo: 0.2, solid: true, exposure: 1.08,
+    name: 'Starlight', table: true, neon: '#c86bff', wood: 'white', needs: ['plaster', 'boards', 'velvet', 'veneer', 'weave'], strips: '#35dcff', edge: '#ff8ae0', halo: 0.2, solid: true, exposure: 1.08,
     lights: { sky: ['#e2e6ff', '#6f625c', 0.8], key: ['#fff3e2', 19], neon: ['#c86bff', 1.8], tv: ['#b06bff', 1.6, 0, 0.12, -2.3], left: ['#ffedd6', 3, -2.2, 2.4, -1], right: ['#ffedd6', 3, 2.2, 2.4, -1], lamp: ['#d79bff', 2.6], rear: ['#ffefdf', 6, 0, 2.2, 1.6], shelf: ['#39d6ff', 5.5, 2.35, 1.5, -2.7] },
     shell(g) {
       const white = scan('plaster', '#d9d6d8', { rough: 0.9 }), grey = scan('plaster', '#b4b1b6', { rough: 0.95 }); walls(g, { front: white, side: grey, back: scan('weave', '#67636c', { bump: 1.2 }) }); skirting(g, shared(mat('#cfccd0', 0.5)));

@@ -35,3 +35,8 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer;touch-actio
 .soft{color:var(--soft);margin:0;font-size:14px}.back{background:none;border:0;padding:0;min-height:44px;font-weight:650;color:var(--soft);justify-self:start}
 @media(min-width:900px){#sheet{inset:auto 16px 16px auto;width:380px;height:min(70%,560px);border-radius:20px;border:1px solid var(--line);margin:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Two sticks on touch screens: walk with the left, look with the right. They fade back when nobody is holding them. */
+#sticks{position:absolute;inset:auto 0 calc(136px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 18px;pointer-events:none;transition:opacity .3s}#sticks[hidden]{display:none}
+.stick{width:112px;height:112px;border-radius:50%;border:2px solid #ffffff59;background:#0d101a59;display:grid;place-items:center;opacity:.22;transition:opacity 1.1s .5s;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.stick.on{opacity:.95;transition:opacity .12s}
+.stick i{width:48px;height:48px;border-radius:50%;background:#f3f3f0;box-shadow:0 2px 10px #0008;transition:transform .16s}.stick.on i{transition:none}.fresh .stick{opacity:.95}.bare .stick:not(.on){opacity:0}
+@media(max-height:500px){#sticks{inset-block-end:calc(12px + env(safe-area-inset-bottom))}}

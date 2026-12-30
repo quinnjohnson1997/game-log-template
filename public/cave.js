@@ -305,12 +305,12 @@ async function hold(i) {
   draw(null);
   const facts = [e.platform, e.completed ? '100%' : STATUS[e.status], e.rating != null ? `${e.rating}/10` : '', e.hours ? `${e.hours} h` : ''].filter(Boolean).join(' · ');
   $('#card').innerHTML = `<h1>${esc(e.title)}</h1><p>${esc(facts)}</p><div class="row"><button class="btn main" data-do="back">Put back</button><button class="btn" data-do="flip">Flip</button><a class="btn" href="/?game=${e.id}#library">Open</a></div>`;
-  $('#card').hidden = false; $('#dock').hidden = true; wake(900);
+  $('#card').hidden = false; $('#dock').hidden = true; showSticks(); wake(900);
   const real = await loadCover(e.id); if (held?.i !== i) return; if (real) return draw(real, true);
   const img = await loadArt(e.id); if (held?.i === i && img) draw(img);
 }
 function letGo(now) {
-  if (!held) return; $('#card').hidden = true; $('#dock').hidden = editing != null;
+  if (!held) return; $('#card').hidden = true; $('#dock').hidden = editing != null; $('#sticks').hidden = !touchy || editing != null;
   if (now) { const { i } = held; held = null; clear(inHand); place(i); shelf.instanceMatrix.needsUpdate = true; } else { held.out = false; held.turn = Math.round(held.turn / (2 * Math.PI)) * 2 * Math.PI; }
   wake(900);
 }
@@ -438,7 +438,7 @@ function tap(x, y) {
   if (editing) return;
   if (kind === 'game' || kind === 'case') { const wall = p.x > 0 ? 1 : 0, u = wall ? p.z - MID : MID - p.z; const i = mode !== 'shelf' || near.wall !== wall ? -1 : kind === 'game' ? h.instanceId : close(wall, u, p.y); if (i >= 0) hold(i); else { toShelf(wall, u, p.y); if (!tap.told) { tap.told = true; hint('Swipe along the shelves. Tap a game to pick it up.'); } } }
   else if (kind === 'tv') { tvAt++; drawTv(); }
-  else if (kind === 'floor') { mode = 'free'; near = null; let { x: fx, z: fz } = p; if (SEATS[room.seats?.style] !== SEATS.none && Math.abs(fx) < 1.45 && fz > 0.4 && fz < 1.95) fz = fz < 1.15 ? 0.3 : 2.1; if (room.props !== false && Math.abs(fx) < 0.7 && fz > -0.2 && fz < 0.75) fz = -0.35; go({ x: clamp(fx, -W2 + 0.9, W2 - 0.9), y: 1.6, z: clamp(fz, -D2 + 1.1, D2 - 0.4), pitch: -0.05 }); where(); back(); }
+  else if (kind === 'floor' && !touchy) { mode = 'free'; near = null; let { x: fx, z: fz } = p; if (SEATS[room.seats?.style] !== SEATS.none && Math.abs(fx) < 1.45 && fz > 0.4 && fz < 1.95) fz = fz < 1.15 ? 0.3 : 2.1; if (room.props !== false && Math.abs(fx) < 0.7 && fz > -0.2 && fz < 0.75) fz = -0.35; go({ x: clamp(fx, -W2 + 0.9, W2 - 0.9), y: 1.6, z: clamp(fz, -D2 + 1.1, D2 - 0.4), pitch: -0.05 }); where(); back(); }
   else if (kind === 'posters' || kind === 'cutouts') { if (mode === 'view') { const i = games.findIndex(e => e.id === game); if (i >= 0) location.href = `/?game=${game}#library`; } else { mode = 'view'; go(viewOf(kind, slot)); back(); } }
   else if (kind === 'consoles') { if (mode === 'view') { const c = room.consoles[slot]; hint([c.name, KINDS[c.kind][0]].filter(Boolean).join(': ')); } else { mode = 'view'; go(viewOf(kind, slot)); back(); } }
 }
@@ -470,6 +470,32 @@ function step(by) { // forward and back
 const lift_ = ev => { const d = drag, quick = d && ev.timeStamp - d.at < 450 && d.far < 9; fingers.delete(ev.pointerId); if (ev.type === 'pointerup' && quick) tap(ev.clientX, ev.clientY); else if (d && ev.type === 'pointerup' && ev.timeStamp - d.last < 60 && !held && !calm) pull(d.vx * 130, d.vy * 130); drag = null; pinch = 0; wake(); };
 canvas.addEventListener('pointerup', lift_); canvas.addEventListener('pointercancel', lift_);
 canvas.addEventListener('wheel', ev => { ev.preventDefault(); if (mode === 'shelf' && !ev.ctrlKey) pull(-ev.deltaX, -ev.deltaY); else step(-ev.deltaY * 0.002); wake(); }, { passive: false });
+/* ---------- Two sticks, for touch screens ---------- */
+const touchy = matchMedia('(any-pointer: coarse)').matches, sticks = { walk: { x: 0, y: 0 }, turn: { x: 0, y: 0 } }, pushing = { walk: { x: 0, y: 0 }, turn: { x: 0, y: 0 } };
+for (const [name, to] of Object.entries(sticks)) {
+  const el = $(`#${name}`), knob = el.firstElementChild, REACH = 40; let finger = null;
+  const move = ev => { const b = el.getBoundingClientRect(), dx = ev.clientX - b.x - b.width / 2, dy = ev.clientY - b.y - b.height / 2, d = Math.hypot(dx, dy), k = Math.min(1, d / REACH), soft = d ? (Math.max(0, k - 0.12) / 0.88) ** 1.5 / d : 0; to.x = dx * soft; to.y = dy * soft; knob.style.transform = d ? `translate(${(dx / d) * k * REACH}px,${(dy / d) * k * REACH}px)` : ''; wake(); };
+  const drop = ev => { if (ev && ev.pointerId !== finger) return; finger = null; to.x = to.y = 0; knob.style.transform = ''; el.classList.remove('on'); wake(); };
+  el.addEventListener('pointerdown', ev => { if (finger != null) return; ev.preventDefault(); finger = ev.pointerId; el.setPointerCapture(finger); el.classList.add('on'); document.body.classList.remove('fresh'); move(ev); }); el.addEventListener('pointermove', ev => { if (ev.pointerId === finger) move(ev); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, drop); el.addEventListener('touchstart', ev => ev.preventDefault(), { passive: false }); addEventListener('blur', () => drop());
+}
+/** Whether you would be standing in something. */
+function blocked(x, z) {
+  if (z < -D2 + 0.95 || z > D2 - 0.35 || Math.abs(x) > W2 - (z < 1.35 ? 0.68 : 0.35)) return true;
+  if (SEATS[room.seats?.style] !== SEATS.none && Math.abs(x) < 1.4 && z > 0.5 && z < 1.85) return true;
+  return room.props !== false && !!lookNow().table && Math.abs(x) < 0.68 && z > -0.2 && z < 0.7;
+}
+function walkAbout(dt) {
+  if (held || editing) return; let live = false; const k = 1 - Math.exp(-dt * 14);
+  for (const n of ['walk', 'turn']) for (const a of ['x', 'y']) { pushing[n][a] += (sticks[n][a] - pushing[n][a]) * k; if (Math.abs(pushing[n][a]) < 0.002 && !sticks[n][a]) pushing[n][a] = 0; else live = true; }
+  if (!live) return; if (mode !== 'free') { mode = 'free'; near = null; Object.assign(goal, cam); where(); back(); } wake(120); const { walk, turn: look } = pushing, both = (p, v) => { goal[p] += v; cam[p] += v; };
+  both('yaw', -look.x * dt * 2.5); const p = clamp(goal.pitch - look.y * dt * 1.7, -1, 0.8); both('pitch', p - goal.pitch); goal.y = 1.6;
+  const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), pace = dt * 2.3, dx = (walk.x * c + walk.y * s) * pace, dz = (walk.y * c - walk.x * s) * pace, inside = blocked(goal.x, goal.z);
+  if (inside) { // set down somewhere tight, such as right at a shelf: any step towards the middle of the rug is fine
+    const far = (x, z) => Math.hypot(x, z + 0.8); if (far(goal.x + dx, goal.z + dz) < far(goal.x, goal.z)) { both('x', dx); both('z', dz); }
+  } else { if (!blocked(goal.x + dx, goal.z)) both('x', dx); if (!blocked(goal.x, goal.z + dz)) both('z', dz); } // slide along whatever is in the way
+}
+const showSticks = () => { $('#sticks').hidden = !touchy || !!held || !!editing; };
 const keys = new Set(); addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()));
 addEventListener('keydown', ev => {
   if (/INPUT/.test(ev.target.tagName)) return; const k = ev.key.toLowerCase(); keys.add(k); wake();
@@ -486,7 +512,7 @@ addEventListener('resize', size);
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!shelf || document.hidden) return;
   if (mode !== 'shelf' && !held && !editing) { const f = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0); if (f) step(f * dt * 2.4); const r = (keys.has('a') || keys.has('arrowleft') ? 1 : 0) - (keys.has('d') || keys.has('arrowright') ? 1 : 0); if (r) { goal.yaw += r * dt * 1.8; wake(); } }
-  const k = 1 - Math.exp(-dt * 5.5); let far = 0; for (const p of ['x', 'y', 'z', 'yaw', 'pitch']) { const d = goal[p] - cam[p]; far = Math.max(far, Math.abs(d)); cam[p] += d * k; }
+  walkAbout(dt); const k = 1 - Math.exp(-dt * 5.5); let far = 0; for (const p of ['x', 'y', 'z', 'yaw', 'pitch']) { const d = goal[p] - cam[p]; far = Math.max(far, Math.abs(d)); cam[p] += d * k; }
   const want = editing ? (innerWidth < 900 ? 0.23 : 0) : mode === 'shelf' && innerHeight > innerWidth ? 0.05 : 0; lift += (want - lift) * k; if (Math.abs(want - lift) > 0.001) far = 1; if (far > 0.0006) wake(60);
   const zoom = sight() - fov; if (Math.abs(zoom) > 0.02) { fov += Math.abs(zoom) < 0.1 ? zoom : zoom * k; camera.fov = fov; camera.updateProjectionMatrix(); wake(60); }
   if (now > awakeUntil) return;
@@ -509,7 +535,7 @@ function drawMarks() { // a plus on every empty spot of the kind being edited
 }
 const OVER = { consoles: { x: 2.2, y: 1.45, z: -0.55, yaw: -0.02, pitch: -0.05 }, posters: { x: 0.7, y: 1.6, z: 0.2, yaw: 0.62, pitch: 0 }, cutouts: { x: 0.4, y: 1.5, z: 0.1, yaw: 0.6, pitch: -0.1 }, room: { x: 0.5, y: 1.5, z: 1.1, yaw: 0.75, pitch: -0.05 }, look: { x: 0.35, y: 1.5, z: 2.1, yaw: 0.12, pitch: -0.1 } };
 function customize(on) {
-  letGo(true); editing = on ? { tab: 'consoles', slot: null } : null; $('#sheet').hidden = !on; $('#dock').hidden = !!on; $('#top').hidden = !!on; if (on) { mode = 'view'; near = null; openTab('consoles'); } else { clear(marks); toRoom(); }
+  letGo(true); editing = on ? { tab: 'consoles', slot: null } : null; $('#sheet').hidden = !on; $('#dock').hidden = !!on; $('#top').hidden = !!on; showSticks(); if (on) { mode = 'view'; near = null; openTab('consoles'); } else { clear(marks); toRoom(); }
 }
 const SEE = { seats: { x: 0, y: 1.55, z: -1.5, yaw: Math.PI, pitch: -0.42 }, rug: { x: 0, y: 2.1, z: 0.9, yaw: 0, pitch: -0.95 } };
 const repanel = () => { const at = $('#panel').scrollTop; panel(); $('#panel').scrollTop = at; };
@@ -588,8 +614,8 @@ const fits = r => r && SORTS[r.sort] && (LOOKS[r.theme] || RENAMED[r.theme]) && 
   try {
     const [log, cave, list] = await Promise.all([api('entries'), api('cave'), Promise.all(['', 'mine/'].map(d => fetch(`/models/${d}models.json`).then(r => (r.ok ? r.json() : [])).then(l => l.map(m => ({ ...m, mine: !!d }))).catch(() => []))).then(([shared, mine]) => [...shared.filter(m => !mine.some(o => o.id === m.id)), ...mine]), document.fonts?.load('800 40px Archivo').catch(() => {})]);
     games = log.entries; patches = cave.spines ?? {}; const first = starter(); room = fits(cave.room) ? cave.room : first; if (RENAMED[room.theme]) { Object.assign(room, { theme: RENAMED[room.theme], seats: null, rug: null, wood: null }); keep(); } models = list; for (const m of models) if (m.for === 'console') KINDS[`model-${m.id}`] = [m.name, null]; moveIn(); size(); sorts(); buildGames(); fillShelves(true); drawConsoles(); drawTv(); drawCutouts(); drawTheme(); await Promise.race([fetchScans(lookNow().needs), new Promise(d => setTimeout(d, 6000))]);
-    $('#dock').hidden = false; $('#wait').classList.add('off'); if (!calm) { cam.yaw = 1.5; } last = performance.now(); requestAnimationFrame(frame); setTimeout(dyeSpines, 2500); setTimeout(() => hint('Drag to look around. Tap a bookcase to walk up to it.'), 900);
+    $('#dock').hidden = false; showSticks(); document.body.classList.add('fresh'); setTimeout(() => document.body.classList.remove('fresh'), 5000); $('#wait').classList.add('off'); if (!calm) { cam.yaw = 1.5; } last = performance.now(); requestAnimationFrame(frame); setTimeout(dyeSpines, 2500); setTimeout(() => hint(touchy ? 'Left stick walks, right stick looks. Tap a bookcase to walk up to it.' : 'Drag to look around. Tap a bookcase to walk up to it.'), 900);
   } catch (e) { console.error(e); $('#wait').textContent = e.message || 'The room couldn’t open.'; }
 })();
-window.cave = { hop, weight: () => ({ ...renderer.info.render, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries }), themes: () => Object.keys(LOOKS).filter(k => k !== room.theme).concat(room.theme), warm: () => Promise.all(Object.values(LOOKS).map(l => fetchScans(l.needs))), theme: k => { Object.assign(room, { theme: k, seats: null, rug: null, wood: null }); drawTheme(); }, see: k => { letGo(true); mode = 'view'; near = null; go({ start: home(), look: OVER.look, left: { x: 1.6, y: 1.5, z: 1.4, yaw: 0.85, pitch: -0.04 }, right: { x: -1.6, y: 1.5, z: 1.4, yaw: -0.85, pitch: -0.04 }, back: { x: 0, y: 1.55, z: -1.9, yaw: Math.PI, pitch: -0.1 }, seat: { x: 0.6, y: 1.35, z: -0.9, yaw: Math.PI + 0.2, pitch: -0.3 }, tv: { x: 0.3, y: 1.2, z: -1.2, yaw: 0.1, pitch: -0.15 } }[k]); }, tour: k => { letGo(true); mode = 'view'; near = null; go(OVER[k]); }, sort: () => { room.sort = room.sort === 'rating' ? 'completion' : 'rating'; sorts(); fillShelves(); }, wide: () => { mode = 'view'; near = null; go({ x: 0.9, y: 1.45, z: -0.7, yaw: Math.PI / 2, pitch: -0.06 }); }, hold: id => { const i = games.findIndex(e => e.id === id), p = spots[i]?.at; if (p) { toShelf(p.wall, p.u, p.y + 0.15); setTimeout(() => hold(i), 700); } } }; // for the reel
+window.cave = { hop, go: v => { mode = 'view'; near = null; go(v); }, at: () => ({ ...cam, mode }), weight: () => ({ ...renderer.info.render, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries }), themes: () => Object.keys(LOOKS).filter(k => k !== room.theme).concat(room.theme), warm: () => Promise.all(Object.values(LOOKS).map(l => fetchScans(l.needs))), theme: k => { Object.assign(room, { theme: k, seats: null, rug: null, wood: null }); drawTheme(); }, see: k => { letGo(true); mode = 'view'; near = null; go({ start: home(), look: OVER.look, left: { x: 1.6, y: 1.5, z: 1.4, yaw: 0.85, pitch: -0.04 }, right: { x: -1.6, y: 1.5, z: 1.4, yaw: -0.85, pitch: -0.04 }, back: { x: 0, y: 1.55, z: -1.9, yaw: Math.PI, pitch: -0.1 }, seat: { x: 0.6, y: 1.35, z: -0.9, yaw: Math.PI + 0.2, pitch: -0.3 }, tv: { x: 0.3, y: 1.2, z: -1.2, yaw: 0.1, pitch: -0.15 } }[k]); }, tour: k => { letGo(true); mode = 'view'; near = null; go(OVER[k]); }, sort: () => { room.sort = room.sort === 'rating' ? 'completion' : 'rating'; sorts(); fillShelves(); }, wide: () => { mode = 'view'; near = null; go({ x: 0.9, y: 1.45, z: -0.7, yaw: Math.PI / 2, pitch: -0.06 }); }, hold: id => { const i = games.findIndex(e => e.id === id), p = spots[i]?.at; if (p) { toShelf(p.wall, p.u, p.y + 0.15); setTimeout(() => hold(i), 700); } } }; // for the reel
 addEventListener('pageshow', ev => { if (ev.persisted) location.reload(); }); // back from the log: show any changes
