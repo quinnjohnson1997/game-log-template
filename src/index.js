@@ -209,6 +209,15 @@ async function api(req, env) {
     const r = await env.DB.prepare(`INSERT INTO entries (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).bind(...keys.map(k => f[k])).run();
     return json(await get(env, r.meta.last_row_id), 201);
   }
+  if (path === '/api/import' && method === 'POST') { // up to 100 games at once, in a single query
+    const { stamp, part, entries } = await body(); if (!/^[a-z0-9]{6,12}$/.test(stamp ?? '') || !Number.isInteger(part) || part < 0 || part > 99 || !Array.isArray(entries) || !entries.length || entries.length > 100) throw new Bad('That list couldn’t be read.');
+    const source = `import:${stamp}:${part}`, there = await env.DB.prepare('SELECT * FROM entries WHERE source = ?').bind(source).all(); if (there.results.length) return json({ entries: there.results.map(row) }); // sent again after a dropped connection
+    const rows = entries.map(e => { let f; try { f = check(e ?? {}); } catch (x) { throw x instanceof Bad ? new Bad(`${String(e?.title ?? 'A game').slice(0, 80)}: ${x.message.charAt(0).toLowerCase()}${x.message.slice(1)}`) : x; } if (!f.title || !f.status) throw new Bad('Every game needs a title and a status.'); return { precision: 'day', genres: '[]', completed: 0, gamepass: 0, replay: 0, owned: 1, paused: 0, ...f, source }; });
+    const cols = [...Object.keys(FIELDS), 'source'], { results } = await env.DB.prepare(`INSERT INTO entries (${cols.join(', ')}) SELECT ${cols.map(c => `json_extract(value, '$.${c}')`).join(', ')} FROM json_each(?) RETURNING *`).bind(JSON.stringify(rows)).all();
+    return json({ entries: results.map(row) }, 201);
+  }
+  const taken = /^\/api\/import\/([a-z0-9]{6,12})$/.exec(path);
+  if (taken && method === 'DELETE') { const { results } = await env.DB.prepare('DELETE FROM entries WHERE source GLOB ? RETURNING id').bind(`import:${taken[1]}:*`).all(); return json({ removed: results.length }); }
   if (path === '/api/cave' && method === 'GET') return json({ room: await readRoom(env), spines: await readSpines(env) });
   if (path === '/api/cave/spines' && method === 'POST') { if (!(await saveSpines(env, await body()))) throw new Bad('Those aren’t spine colours.'); return json({ ok: true }); }
   if (path === '/api/cave' && method === 'PUT') { if (!(await saveRoom(env, await body()))) throw new Bad('That room is too big to save.'); return json({ ok: true }); }

@@ -153,7 +153,7 @@ function homeScreen() {
   const step = (to, label, d) => `<button data-year="${to ?? ''}" aria-label="${label}" ${to ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
   return `<header class="hero"><div class="brand"><img src="brand/mark.svg" alt="" width="44" height="44"><h1><img src="brand/word.svg" alt="Game Log" width="136" height="30"></h1><div class="yearpick">${step(years[i - 1], 'Previous year', 'M15 5l-7 7 7 7')}<h2>${y}</h2>${step(years[i + 1], 'Next year', 'M9 5l7 7-7 7')}</div></div>
     ${list.length ? `<div id="shelf" class="shelf">${list.map(spine).join('')}</div>
-    <div class="scrub" ${list.length < 2 ? 'hidden' : ''}><input id="scrub" type="range" min="0" max="${list.length - 1}" step="0.01" value="${list.length - 1}" aria-label="Browse the shelf. Press Enter to open a game."></div>` : `<div class="plank"></div><p class="bare-note">Nothing on the ${y} shelf yet. Tap + to add your first game.</p>`}</header>${api.preview ?? `<p id="filling" class="filling" role="status" ${waiting ? '' : 'hidden'}>${fillText(waiting)}</p>`}${updateNotice()}${nowPlaying()}
+    <div class="scrub" ${list.length < 2 ? 'hidden' : ''}><input id="scrub" type="range" min="0" max="${list.length - 1}" step="0.01" value="${list.length - 1}" aria-label="Browse the shelf. Press Enter to open a game."></div>` : `<div class="plank"></div><p class="bare-note">Nothing on the ${y} shelf yet. Tap + to add your first game.</p>`}${state.entries.length || api.preview ? '' : '<button class="primary imp-first" data-act="import">Import a list of games</button>'}</header>${api.preview ?? `<p id="filling" class="filling" role="status" ${waiting ? '' : 'hidden'}>${fillText(waiting)}</p>`}${updateNotice()}${nowPlaying()}
   <dl class="nums">${num('Games', list.length, `${finishedIn(y)} finished`)}${num('Average rating', avg(rated(list)), `${rated(list).length} rated`)}${num('Average length', timed.length ? `${Math.round(sum(timed, e => e.hours) / timed.length)} h` : '–', timed.length ? `From ${timed.length} finished ${timed.length === 1 ? 'game' : 'games'}` : 'Needs hours on finished games')}${num('Hours played', sum(list, e => e.hours) ? Math.round(sum(list, e => e.hours)).toLocaleString('en-CA') : '–', sum(list, e => e.price) ? `${money(sum(list, e => e.price))} spent` : '')}</dl>
   <div class="stats"><section><h2>Genre mix</h2>${genres.length ? `${bars(genres, tagged.length)}<p class="soft small">${tagged.length < list.length ? `From the ${tagged.length} of ${list.length} games with genres so far. ` : ''}A game can count in more than one.</p>` : '<p class="soft">No genres for this year yet.</p>'}</section>
   <section id="monthly">${monthly(list)}</section></div>${credit()}`;
@@ -272,6 +272,13 @@ function backupPanel() {
   const { at, error } = state.backup ?? {}, day = at && new Date(at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' });
   return `<h3>Weekly backup to GitHub</h3><p>${day ? `Last backup: ${day}.` : 'No backup yet.'}</p>${error ? `<p class="err">The latest try didn’t work. ${esc(error)}</p>` : ''}<button data-act="backup">Back up now</button>`;
 }
+/* ---------- Importing a list (import.js, fetched when it's wanted) ---------- */
+const importer = () => import('./import.js'), forImport = () => ({ state, sheet, show, bar, esc, plural, nice, nameKey, toast, put, call: live.call, open: tab => (state.tab === tab ? draw() : openTab(tab)), done: () => { draw(); fillAll(); } });
+/** The latest import, for two weeks, so it can be taken back. */
+function lastImport() {
+  const all = new Map(); for (const e of state.entries) { const m = /^import:([a-z0-9]+):/.exec(e.source ?? ''); if (m) all.set(m[1], (all.get(m[1]) ?? 0) + 1); } const [stamp, n] = [...all].sort((a, b) => parseInt(b[0], 36) - parseInt(a[0], 36))[0] ?? [], at = parseInt(stamp, 36); if (!stamp || Date.now() - at > 14 * 864e5) return '';
+  return `<section class="panel" id="imported"><h3>Your last import</h3><p>${plural(n, 'game')} on ${new Date(at).toLocaleDateString('en-CA', { month: 'long', day: 'numeric' })}. Undoing it removes them, along with any changes you’ve made to them since.</p><button data-act="un-import" data-stamp="${stamp}">Undo this import</button></section>`;
+}
 function statsScreen() {
   const list = logged(), years = yearsLogged(), timed = finishedLength(list);
   const genres = Object.entries(tally(list, e => e.genres)).sort((a, b) => b[1] - a[1]).slice(0, 10), tagged = list.filter(e => e.genres.length).length;
@@ -285,8 +292,8 @@ function statsScreen() {
   <section ${rated(list).length ? '' : 'hidden'}><h2>How you score</h2>${columns(Array.from({ length: 11 }, (_, n) => [String(n), dist[n] ?? 0]).filter(([n]) => n >= 3))}<p class="soft small">Halves count with the number below, so 8.5 sits under 8.</p></section>
   ${both.length ? `<section><h2>Where you and the critics differ</h2><ul class="list">${both.map(({ e }) => `<li><button class="plain" style="text-align:start" data-open="${e.id}">${esc(e.title)}</button>${scoreBox(e.rating)}<span class="mc" title="Metacritic">${e.metacritic}</span></li>`).join('')}</ul></section>` : ''}${pastReviews()}</div>
   ${api.preview ? '' : `<section class="panel" id="lookups"><h3>Art, genre and Metacritic lookups</h3>${lookupPanel(pending, review)}</section>
-  <section class="panel" id="backup" ${state.backup?.on ? '' : 'hidden'}>${backupPanel()}</section>
-  <p style="margin-top:16px;display:flex;gap:20px;flex-wrap:wrap"><a href="/api/export" download style="padding:10px 0">Download everything as CSV</a><a href="/reel" style="padding:10px 0">Play the reel</a><button class="plain" id="logout">Sign out</button></p>`}${credit()}`;
+  ${lastImport()}<section class="panel" id="backup" ${state.backup?.on ? '' : 'hidden'}>${backupPanel()}</section>
+  <p style="margin-top:16px;display:flex;gap:20px;flex-wrap:wrap"><button class="plain" data-act="import">Import a list</button><a href="/api/export" download style="padding:10px 0">Download everything as CSV</a><a href="/reel" style="padding:10px 0">Play the reel</a><button class="plain" id="logout">Sign out</button></p>`}${credit()}`;
 }
 
 /* ---------- The shelf ----------
@@ -512,9 +519,9 @@ function form(id, preset = {}) {
   found = []; picked = null; ++searchRun;
   const more = `${input('genres', 'Genres', e.genres.join(', '), 'placeholder="Action, RPG"')}<div class="two">${input('metacritic', 'Metacritic', e.metacritic, 'type="number" min="0" max="100" inputmode="numeric"')}${input('hltb', 'Time to beat (h)', e.hltb, 'type="number" min="0" step="any" inputmode="decimal"')}</div>${input('art_url', 'Art link', e.art_url, 'type="url" placeholder="https://…"')}`;
   show(`${adding ? '<div class="bar trio"><button data-close>Cancel</button><h3 id="sheet-title">Add a game</h3><button class="primary" form="entry">Log it</button><p class="err" id="form-error" role="alert"></p></div>' : bar('Edit', 'Cancel')}<form class="body" id="entry" data-id="${id ?? ''}" data-precision="${e.precision}" novalidate>
-  ${input('title', 'Game', e.title, `required maxlength="200" autocomplete="off"`)}${adding ? '<div id="found" class="found"></div><div id="linked"></div>' : ''}
+  ${input('title', 'Game', e.title, `required maxlength="200" autocomplete="off"`)}${adding && !api.preview ? '<p class="soft small imp-link">Adding a lot? <button type="button" class="plain" data-act="import">Import a list</button></p>' : ''}${adding ? '<div id="found" class="found"></div><div id="linked"></div>' : ''}
   <fieldset><legend>Status</legend>${radio('status', [['playing', 'Playing'], ['finished', 'Finished'], ['bounced', 'Bounced'], ['ongoing', 'Ongoing'], ...(e.status === 'played' ? [['played', 'Played']] : []), ['backlog', 'Backlog']], e.status)}<p class="soft small" style="margin-top:6px">Ongoing is for live games with no real ending.</p></fieldset>
-  <fieldset><legend>Platform</legend>${radio('platform', PLATFORMS.map(p => [p, p]), e.platform)}</fieldset>
+  <fieldset><legend>Platform</legend>${radio('platform', (e.platform && !PLATFORMS.includes(e.platform) ? [...PLATFORMS, e.platform] : PLATFORMS).map(p => [p, p]), e.platform)}</fieldset>
   <div class="two" data-when="log">${input('started', 'Started', e.precision === 'year' ? '' : e.started, 'type="date"')}${input('finished', 'Finished', e.precision === 'year' ? '' : e.finished, 'type="date"')}</div>
   ${e.precision === 'year' ? '' : `<div id="only-year">${input('start_year', 'Don’t know the day? Just the year you started', e.start_year, 'type="number" min="1980" max="2100" inputmode="numeric" placeholder="2025"')}</div>`}${e.precision === 'year' ? `<p class="soft small" data-when="log">Only the year is known: ${when(e).slice(0, 4)}. Add dates here if you find them.</p>` : ''}<div class="two" id="result" data-when="log">${input('rating', 'Your rating /10', e.rating, 'type="number" min="0" max="10" step="any" inputmode="decimal"')}${input('hours', 'Hours played', e.hours, 'type="number" min="0" step="any" inputmode="decimal"')}</div>
   ${input('price', 'Price paid (CAD)', e.price, 'type="number" min="0" step="any" inputmode="decimal" placeholder="Leave blank if free or Game Pass"')}${adding ? '<p class="soft small" id="price-note" role="status" hidden></p>' : ''}
@@ -692,6 +699,8 @@ document.addEventListener('click', async ev => {
   else if ('console' in d) { localSet('radar-on', d.console); for (const b of $$('[data-console]')) b.setAttribute('aria-pressed', b === t); redrawRadar(); }
   else if ('awaited' in d) { state[recent() ? 'recentBy' : 'awaited'] = d.awaited; for (const b of $$('[data-awaited]')) b.setAttribute('aria-pressed', b === t); redrawRadar(); }
   else if (d.radar) addFromRadar(t);
+  else if (d.act === 'import') { t.disabled = true; try { const m = await importer(); if (docked()) { $('#add').classList.remove('go'); } m.open(forImport()); markTab(); } catch { toast('That didn’t load. Check your connection and try again.'); } t.disabled = false; }
+  else if (d.act === 'un-import') (await importer()).undo(forImport(), t, d.stamp);
   else if (d.act === 'quiz') { quiz = { step: 0, at: 0, a: {} }; askNext(); }
   else if (d.answer) { quiz.a[questions()[quiz.step][0]] = d.answer; quiz.step++; askNext(); }
   else if (d.act === 'quiz-back') { quiz.step--; askNext(); }
@@ -761,7 +770,7 @@ function openFilter() {
   const all = logged(), byCount = f => Object.entries(tally(all, f)).sort((a, b) => b[1] - a[1]).map(([v]) => v);
   const group = (name, key, list) => `<fieldset><legend>${name}</legend><div class="picks">${list.map(v => `<button data-pick="${key}" data-value="${esc(v)}">${esc(v)}</button>`).join('')}</div></fieldset>`;
   filter.innerHTML = `<div class="tray" tabindex="-1" autofocus><div class="grab"><i></i><h3 id="filter-title">Filter</h3><button id="clear" class="plain">Clear</button></div>
-    <div class="groups">${group('Platform', 'platform', PLATFORMS)}${group('Year', 'libYear', yearsLogged())}${group('Genre', 'genre', byCount(e => e.genres))}</div><div class="foot"><button class="primary" id="show" aria-live="polite"></button></div></div>`;
+    <div class="groups">${group('Platform', 'platform', [...PLATFORMS, ...byCount(e => (e.platform && !PLATFORMS.includes(e.platform) ? e.platform : null))])}${group('Year', 'libYear', yearsLogged())}${group('Genre', 'genre', byCount(e => e.genres))}</div><div class="foot"><button class="primary" id="show" aria-live="polite"></button></div></div>`;
   markPicks(); filter.showModal(); $('.tray', filter).offsetHeight; filter.classList.add('in');
 }
 function markPicks() {

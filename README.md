@@ -116,6 +116,10 @@ They run new code from whoever shared the app with you, in your app, without ask
 trust them. Changes you made to the app's files are replaced, apart from `wrangler.jsonc` and 3D models you added in
 `public/models/mine`. To stop updates, delete `.github/workflows/update.yml`.
 
+## Import a list of games
+
+Stats, then Import a list (also in the + form). Choose a CSV or paste one game per line. You match the columns, sort any games with no status, and check everything before it saves. Undo it from Stats for two weeks.
+
 ## Weekly backup (optional)
 
 1. Create an empty private GitHub repository called `game-log-backup`.
