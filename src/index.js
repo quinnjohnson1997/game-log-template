@@ -3,6 +3,7 @@ import { coverLink, readPicture, readRoom, readSpines, savePicture, saveRoom, sa
 import { beatStatus, fillTimes } from './beat.js';
 import { comingUp } from './match.js';
 import { mend, mendOld } from './mend.js';
+import { resting, rest, revOf } from './rev.js';
 import { fromRadar, radar } from './radar.js';
 import { fillScores, scoresLeft } from './scores.js';
 import { fillPrices, prices } from './prices.js';
@@ -115,11 +116,13 @@ async function upgradeArt(env, entry) {
   if (next.steam_id !== entry.steam_id) { const fix = await mend(env, next); if (fix) await update(env, entry.id, fix); } // Steam was found by title, so it may not be the game RAWG gave
 }
 
-/** Runs every minute, app open or not. Fills in new games, and once an hour rechecks a few still missing art or a score. */
+/** Runs every minute, app open or not. Rests when there's nothing to do. Fills in new games, and now and then rechecks a few still missing art or a score. */
 async function fillInBackground(env, hourly) {
   if (!env.APP_PASSWORD) return;
   await ensureSetup(env);
   await checkForUpdate(env).catch(e => console.error('update check failed', e?.message));
+  const { rev, rest: quiet, woke } = await resting(env); if (quiet) return;
+  let busy = false; env = { ...env, busy: () => { busy = true; } }; hourly ||= woke;
   await fillPrices(env).catch(e => console.error('prices failed', e?.message)); // one request a week for the whole backlog
   const batch = hasIgdb(env) ? 4 : 6; // keeps well inside the free plan's 50 requests a run
   let { results } = await env.DB.prepare("SELECT * FROM entries WHERE match_state = 'pending' ORDER BY checked_at, id LIMIT ?").bind(batch).all();
@@ -144,6 +147,7 @@ async function fillInBackground(env, hourly) {
       if (++down >= 2) break; // the source is down; the next run tries again
     }
   }
+  await rest(env, rev, busy || results.length > 0);
 }
 
 function csv(rows) {
@@ -187,8 +191,10 @@ async function api(req, env) {
   if (!(await signedIn(req, env))) return json({ error: 'Sign in first.' }, 401);
 
   if (path === '/api/entries' && method === 'GET') {
+    const tag = `W/"${[version, await revOf(env), +!!env.RAWG_KEY, +hasIgdb(env), +hasBackup(env), await updateStatus(env).then(u => u?.version ?? '')].join('-')}"`; // read before the log, so a change in between is picked up next time
+    if (req.headers.get('if-none-match') === tag) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-store' } });
     const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
-    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), version, scoresLeft: await scoresLeft(env), prices: await prices(env), update: await updateStatus(env), backup: await backupStatus(env) });
+    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), version, scoresLeft: await scoresLeft(env), prices: await prices(env), update: await updateStatus(env), backup: await backupStatus(env) }, 200, { etag: tag });
   }
   if (path === '/api/version' && method === 'GET') return json({ version });
   if (path === '/api/update' && method === 'POST') { const wrong = await startUpdate(env); if (wrong) throw new Bad(wrong, 502); return json({ ok: true }); }
@@ -297,6 +303,7 @@ export default {
     try { return await api(req, env); } catch (e) {
       if (e instanceof Bad) return json({ error: e.message }, e.status);
       console.error(e);
+      if (/free tier|daily (row|read|write)|exceeded/i.test(String(e?.message))) return json({ error: 'Game Log has used up today’s free database allowance. It’s back at midnight UTC.', resting: true }, 503);
       return json({ error: 'Something went wrong on the server.' }, 500);
     }
   },

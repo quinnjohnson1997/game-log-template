@@ -25,6 +25,7 @@ export async function mend(env, e) {
 export async function mendOld(env, parse, update, most = 5) {
   const at = Number((await env.DB.prepare("SELECT value FROM settings WHERE key = 'mended'").first())?.value ?? 0);
   const { results } = await env.DB.prepare('SELECT * FROM entries WHERE id > ? ORDER BY id').bind(at).all(); if (!results.length) return;
+  env.busy?.();
   let done = at, asked = 0;
   for (const e of results.map(parse)) {
     if (odd(e) && ++asked > most) break;

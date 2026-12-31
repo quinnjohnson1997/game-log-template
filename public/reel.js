@@ -26,8 +26,8 @@ function hang() { // the wall of covers
   $('#wall').replaceChildren(...cols.map(c => { const d = document.createElement('div'); for (const e of [...c, ...c.slice(0, 4)]) { const i = new Image(); i.alt = ''; i.onerror = () => i.remove(); i.src = e.art_url; d.append(i); } return d; }));
 }
 async function ready() {
-  const r = await fetch('/api/entries'); if (r.status === 401) { location.href = '/'; return; }
-  const got = await r.json(); games = got.entries; backup = !!got.backup?.on; star = games.filter(e => e.art_url && e.status !== 'backlog').sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.hours ?? 0) - (a.hours ?? 0))[0]; hang();
+  const got = await gameLogCopy.load().catch(e => { if (e.status === 401) { location.href = '/'; return null; } if (e.kept) return e.kept; throw e; }); if (!got) return;
+  games = got.entries; backup = !!got.backup?.on; star = games.filter(e => e.art_url && e.status !== 'backlog').sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.hours ?? 0) - (a.hours ?? 0))[0]; hang();
   const list = q => fetch(`/api/radar${q}`).then(x => x.json()).then(x => x.games ?? []).catch(() => []); // asked now, so those screens are quick later
   const warm = Promise.all([list(''), list('?recent=1')]).then(l => { [soon, recent] = l; for (const g of [...[...soon].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 12), ...[...recent].sort((a, b) => (b.critics ?? 0) - (a.critics ?? 0)).slice(0, 8)]) if (g.cover ?? g.wide) new Image().src = g.cover ?? g.wide; });
   app.src = '/#home'; await until(() => inside('#view .hero')); tidy();

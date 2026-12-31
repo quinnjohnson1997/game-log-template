@@ -8,7 +8,7 @@ export async function prices(env) {
 }
 export async function fillPrices(env) {
   const { results } = await env.DB.prepare("SELECT id, steam_id FROM entries WHERE status = 'backlog' AND steam_id IS NOT NULL").all(), kept = await read(env), old = Date.now() - 7 * 864e5;
-  const due = results.filter(e => kept[e.id]?.app !== e.steam_id || kept[e.id].at < old).slice(0, 40); if (!due.length) return;
+  const due = results.filter(e => kept[e.id]?.app !== e.steam_id || kept[e.id].at < old).slice(0, 40); if (!due.length) return; env.busy?.();
   const found = await listPrices(due.map(e => e.steam_id)), next = {};
   for (const e of results) if (kept[e.id]) next[e.id] = kept[e.id]; // games that left the backlog drop out
   for (const e of due) next[e.id] = { app: e.steam_id, cents: found.get(Number(e.steam_id)) ?? null, at: Date.now() };

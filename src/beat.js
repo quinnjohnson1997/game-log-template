@@ -17,6 +17,7 @@ export async function beatStatus(env) {
 export async function fillTimes(env, most = 8, pause = 500) {
   const got = {}; if (!hasIgdb(env)) return got;
   const { results } = await env.DB.prepare(`SELECT * FROM entries WHERE ${TODO} ORDER BY status = 'backlog' DESC, COALESCE(started, finished) DESC, id LIMIT ?`).bind(most).all();
+  if (results.length) env.busy?.();
   for (const e of results) {
     let hours = null;
     try { hours = await timeToBeat(env, e.lookup || e.title, e.released ?? playedBy(e)); }

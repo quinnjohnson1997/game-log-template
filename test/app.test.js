@@ -147,7 +147,9 @@ test('the background job works through the list, fills blanks and rechecks gaps'
   net.calls.length = 0; await tick(env); assert.equal(net.calls.filter(u => !u.includes('wikipedia')).length, 0); // nothing left, nothing asked
   await env.DB.prepare("UPDATE entries SET checked_at = '2026-01-01', metacritic = NULL WHERE title = 'Hades 2'").run();
   await tick(env); assert.equal((await all("SELECT metacritic FROM entries WHERE title = 'Hades 2'"))[0].metacritic, null);
-  await tick(env, '2026-12-29T05:00:00Z'); assert.equal((await all("SELECT metacritic FROM entries WHERE title = 'Hades 2'"))[0].metacritic, 94);
+  for (let i = 0; i < 3; i++) await tick(env);
+  await env.DB.prepare("UPDATE settings SET value = json_set(value, '$.until', 0) WHERE key = 'idle'").run(); // six hours later
+  await tick(env); assert.equal((await all("SELECT metacritic FROM entries WHERE title = 'Hades 2'"))[0].metacritic, 94);
 });
 test('art with the title in it wins, screenshots get swapped once, and pasted links stay', async () => {
   const env = makeEnv(), one = async id => env.DB.prepare('SELECT * FROM entries WHERE id = ?').bind(id).first();
@@ -329,4 +331,16 @@ test('a game whose RAWG half is another game takes Steam’s details instead, on
   const a = await one(1), steamDay = (await one(4)).released; assert.notEqual(steamDay, '2002-03-22'); assert.deepEqual([a.released, a.rawg_id, a.rawg_slug, a.steam_id, a.metacritic, a.hltb, a.title, a.started], [steamDay, null, null, 3764200, 88, null, 'Resident Evil Requiem', '2026-03-22']);
   const b = await one(2), d = await one(3); assert.deepEqual([b.released, b.rawg_id, b.hltb], ['2025-10-22', 77, 9]); assert.deepEqual([d.released, d.rawg_id], ['2002-03-22', 56183]);
   net.calls.length = 0; await run(); assert.equal(net.calls.filter(u => /56183|appdetails/.test(u)).length, 0); // done once
+});
+
+test('reads stay low: nothing new costs almost nothing, any change is noticed, and the background job rests', async () => {
+  const c = await client(); await c.signIn(); const first = await c.call('entries'), tag = first.headers.get('etag'), again = () => c.call('entries', 'GET', null, { 'if-none-match': tag }); assert.ok(tag); assert.equal((await again()).status, 304);
+  const db = c.env.DB, real = db.prepare; let asked = []; db.prepare = (sql, a) => { asked.push(sql); return real(sql, a); };
+  await again(); assert.ok(!asked.some(q => /FROM entries/.test(q)), 'an unchanged log is never read');
+  const g = (await c.call('entries', 'POST', { title: 'Brand New', status: 'playing' })).data; const now = await again(); assert.equal(now.status, 200); assert.ok(now.data.entries.some(e => e.id === g.id));
+  await c.call(`entries/${g.id}`, 'DELETE'); const after = (await c.call('entries')).headers.get('etag'); assert.notEqual(after, now.headers.get('etag'));
+  await db.prepare("UPDATE entries SET match_state = 'matched', art_pass = 1, checked_at = ?, metacritic = 80, art_url = 'https://pics.test/a.jpg'").bind(new Date().toISOString()).run();
+  const run = () => worker.scheduled({ scheduledTime: Date.UTC(2027, 0, 1, 0, 5) }, c.env); for (let i = 0; i < 12; i++) await run();
+  asked = []; await run(); assert.ok(asked.length <= 3 && !asked.some(q => /FROM entries/.test(q)), asked.join('\n')); // resting
+  await c.call('entries', 'POST', { title: 'Hades II', status: 'playing' }); await run(); assert.equal((await c.call('entries')).data.entries.find(e => e.title === 'Hades II').match_state, 'matched'); // and up again at once
 });

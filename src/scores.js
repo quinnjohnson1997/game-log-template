@@ -51,6 +51,7 @@ const DUE = `metacritic IS NULL AND match_state = 'matched' AND (released IS NUL
 /** A few a minute. One with no score yet is tried again after a month. Returns the scores found, by entry id. */
 export async function fillScores(env, most = 4) {
   const got = {}, { results } = await env.DB.prepare(`SELECT * FROM entries WHERE ${DUE} ORDER BY status = 'backlog' DESC, COALESCE(started, finished) DESC, id LIMIT ?`).bind(Date.now() - 30 * DAY, most).all();
+  if (results.length) env.busy?.();
   for (const e of results) {
     let n; try { n = await metascore(e); } catch (err) { console.error('score failed', e.title, err?.message); if (!/answered (400|404)/.test(err?.message)) return got; n = null; }
     if (n != null) { await env.DB.prepare("UPDATE entries SET metacritic = ?, updated_at = datetime('now') WHERE id = ? AND metacritic IS NULL").bind(n, e.id).run(); got[e.id] = n; }

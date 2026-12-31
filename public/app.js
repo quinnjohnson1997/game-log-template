@@ -24,11 +24,12 @@ const live = {
     try { res = await fetch(`/api/${path}`, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) }); }
     catch { throw new Error('You’re offline. Nothing was saved.'); }
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401 && path !== 'login') { state.entries = null; $('#sheet').close(); loginScreen(); }
+    if (method !== 'GET') state.edits = (state.edits ?? 0) + 1;
+    if (res.status === 401 && path !== 'login') { gameLogCopy.clear(); state.entries = null; $('#sheet').close(); loginScreen(); }
     if (!res.ok) throw new Error(data.error ?? `The server answered ${res.status}.`);
     return data;
   },
-  load: () => live.call('entries'), create: e => live.call('entries', 'POST', e),
+  load: () => gameLogCopy.load(), create: e => live.call('entries', 'POST', e),
   save: (id, e) => live.call(`entries/${id}`, 'PATCH', e), remove: id => live.call(`entries/${id}`, 'DELETE'),
   match: (id, pick = {}) => live.call(`entries/${id}/match`, 'POST', pick), search: q => live.call(`search?${new URLSearchParams({ q })}`),
 };
@@ -777,7 +778,7 @@ document.addEventListener('click', async ev => {
     const from = find(id)?.status;
     try { await api.remove(id); state.entries = state.entries.filter(e => e.id !== id); sheet.close(); draw(); toast(from === 'backlog' ? 'Removed from your backlog' : 'Deleted'); } catch (e) { toast(e.message); }
   }
-  else if (t.id === 'logout') { try { await live.call('logout', 'POST', {}); } catch {} state.entries = null; loginScreen(); }
+  else if (t.id === 'logout') { try { await live.call('logout', 'POST', {}); } catch {} gameLogCopy.clear(); state.entries = null; loginScreen(); }
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
@@ -980,9 +981,19 @@ async function drawCard(f) {
   return new Promise(done => c.toBlob(done, 'image/png'));
 }
 
+/** Put what the server (or this device's copy) says on screen. */
+function take(r) { state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.scoresLeft = r.scoresLeft ?? 0; state.prices = r.prices ?? {}; state.version = r.version; state.update = r.update; }
 async function start() {
-  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.scoresLeft = r.scoresLeft ?? 0; state.prices = r.prices ?? {}; state.version = r.version; state.update = r.update; draw(); const g = +new URLSearchParams(location.search).get('game'); if (g) { window.history.replaceState(null, '', `/${location.hash}`); if (find(g)) detail(g); } fillAll(); setTimeout(warmUp, 400); } // ?game=12 comes from the 3D cave
-  catch (e) { if (!$('#login')) $('#view').innerHTML = `<p class="wait">${esc(e.message)}</p>`; }
+  const game = +new URLSearchParams(location.search).get('game'), opened = () => { if (!game || !location.search) return; window.history.replaceState(null, '', `/${location.hash}`); if (find(game)) detail(game); }; // ?game=12 comes from the 3D cave
+  const kept = api.preview ? null : gameLogCopy.kept(); if (kept) { take(kept); draw(); opened(); } // on screen at once, then checked
+  const edits = state.edits ?? 0;
+  try {
+    let r = await api.load(); if ((state.edits ?? 0) !== edits) r = await api.load(); // changed something while it was checking
+    if (r !== kept && JSON.stringify(r) !== JSON.stringify(kept)) { take(r); if (!kept || !sheet.open) draw(); } opened(); fillAll(); setTimeout(warmUp, 400);
+  } catch (e) {
+    if (e.status === 401) { state.entries = null; if (sheet.open) sheet.close(); return loginScreen(); }
+    if (kept) toast(`${e.message} Showing your last saved copy.`); else if (!$('#login')) $('#view').innerHTML = `<p class="wait">${esc(e.message)}</p>`;
+  }
 }
 start();
 }
