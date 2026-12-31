@@ -231,3 +231,5 @@ body::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--bg
 .st-facts button:last-child:nth-child(odd){grid-column:1/-1}@media(min-width:900px){.st-facts button:last-child:nth-child(odd){grid-column:auto}}
 .extras a.button{display:inline-flex;align-items:center;justify-self:start;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;font-weight:600;text-decoration:none}.extras .panel>button{justify-self:start}.extras .row.wrap>*{border-radius:8px}
 .extras button{font-weight:600}
+#sorts{display:flex;align-items:center;gap:8px;margin-top:10px}#sorts label{color:var(--soft);font-size:14px;flex:none}#sorts select{width:auto;font-weight:600;border-radius:22px;padding-inline:14px 8px}#sorts button{margin-inline-start:auto;display:flex;align-items:center;gap:6px;flex:none;border:0;background:none;padding:8px 0}#sorts svg{width:18px;height:18px}
+.year .soft{flex:none}

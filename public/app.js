@@ -75,7 +75,7 @@ function cover(e, busy) {
 }
 document.addEventListener('error', ev => { if (ev.target.tagName === 'IMG') ev.target.remove(); }, true); // broken art falls back to the drawn cover
 const scoreBox = r => `<span class="score ${r == null ? 'none' : ''}" ${r == null ? 'title="Not rated"' : ''}>${r ?? '–'}</span>`;
-const tile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${scoreBox(e.rating)}<span><span class="name">${esc(e.title)}</span><span class="soft">${label(e)}${monthOf(e) ? `, ${MONTHS[monthOf(e) - 1]}` : ''}</span></span></span></button>`;
+const tile = e => `<button class="tile" data-open="${e.id}">${cover(e)}<span class="under">${scoreBox(e.rating)}<span><span class="name">${esc(e.title)}</span><span class="soft">${(state.tab === 'library' && SORTS[sorting().by].says?.(e)) || `${label(e)}${monthOf(e) ? `, ${MONTHS[monthOf(e) - 1]}` : ''}`}</span></span></span></button>`;
 /** Dollars per hour to beat: what you paid, or Steam's regular price when that isn't filled in. Null when either half is missing. */
 const costOf = e => e.price ?? state.prices?.[e.id] ?? null;
 const perHour = e => (e.hltb && costOf(e) != null ? costOf(e) / e.hltb : null);
@@ -104,7 +104,35 @@ const hits = e => !state.q || `${e.title} ${e.notes ?? ''}`.toLowerCase().includ
 const logged = () => state.entries.filter(e => e.status !== 'backlog');
 const allGenres = list => [...new Set(list.flatMap(e => e.genres))].sort();
 
-const libraryList = () => logged().filter(e => hits(e) && (!state.status || e.status === state.status) && (!state.platform || e.platform === state.platform) && (!state.genre || e.genres.includes(state.genre)) && (!state.libYear || yearOf(e) === state.libYear)) .sort((a, b) => order(b).localeCompare(order(a)) || b.id - a.id);
+const libraryList = () => logged().filter(e => hits(e) && (!state.status || e.status === state.status) && (!state.platform || e.platform === state.platform) && (!state.genre || e.genres.includes(state.genre)) && (!state.libYear || yearOf(e) === state.libYear));
+/* Sorting the library: what each choice compares, how its two directions read, and the headings it makes. Games with nothing to compare always come last. */
+const addedAt = e => new Date(`${(e.created_at ?? '').replace(' ', 'T').replace(/Z?$/, 'Z')}`), addedOn = e => (d => (isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`))(addedAt(e));
+const STAGE = ['Playing', 'Ongoing', 'Paused', 'Finished', 'Bounced', 'Played'], newer = (a, b) => order(b).localeCompare(order(a)) || b.id - a.id;
+const DATE = ['Newest first', 'Oldest first'], flat = (name, of) => e => (of(e) == null ? { Metacritic: 'No Metacritic score', 'Time played': 'No time logged' }[name] ?? `No ${name.toLowerCase()}` : name), dollars = n => (n === 0 ? 'Free' : `$${n.toFixed(2)}`), sortTitle = e => e.title.replace(/^(the|a|an) /i, ''), paidPerHour = e => (e.price != null && e.hours > 0 ? e.price / e.hours : null);
+const flatBy = (name, ways, of, says, more) => ({ name, ways, of, head: flat(name, of), says: e => (of(e) == null ? '' : says(of(e), e)), ...more });
+const SORTS = {
+  started: { name: 'Date started', ways: DATE, of: e => order(e) || null, head: yearOf },
+  finished: { name: 'Date finished', ways: DATE, of: e => e.finished, head: e => e.finished?.slice(0, 4) ?? 'No finish date', says: e => (e.finished ? nice(e.finished, e.precision) : '') },
+  added: { name: 'Date added', ways: DATE, of: e => (addedOn(e) ? +addedAt(e) : null), head: e => (addedOn(e) ? nice(addedOn(e)) : 'No date') },
+  released: { name: 'Release date', ways: DATE, of: e => e.released, head: e => e.released?.slice(0, 4) ?? 'No release date', says: e => (e.released ? nice(e.released) : '') },
+  rating: { name: 'My rating', ways: ['Highest first', 'Lowest first'], of: e => e.rating, head: e => (e.rating == null ? 'Not rated' : `Rated ${e.rating}`) },
+  critics: flatBy('Metacritic', ['Highest first', 'Lowest first'], e => e.metacritic || null, n => `Metacritic ${n}`),
+  hours: flatBy('Time played', ['Most first', 'Least first'], e => e.hours, n => `${Math.round(n * 10) / 10} h`),
+  beat: flatBy('Time to beat', ['Longest first', 'Shortest first'], e => e.hltb, n => `${n} h to beat`),
+  price: flatBy('Price', ['Highest first', 'Lowest first'], e => e.price, dollars),
+  value: flatBy('Cost per hour', ['Lowest first', 'Highest first'], paidPerHour, n => (n === 0 ? 'Free' : `${dollars(n)} an hour`), { asc: true }),
+  status: { name: 'Status', ways: ['Playing first', 'Played first'], of: e => STAGE.indexOf(label(e)), head: label, asc: true },
+  console: { name: 'Console', ways: ['A to Z', 'Z to A'], of: e => e.platform || null, head: e => e.platform || 'No console', asc: true, text: true },
+  title: { name: 'Title', ways: ['A to Z', 'Z to A'], of: sortTitle, head: () => 'Title', asc: true, text: true },
+};
+const SETS = [['Dates', ['started', 'finished', 'added', 'released']], ['Scores', ['rating', 'critics']], ['Time and money', ['hours', 'beat', 'price', 'value']], ['Other', ['status', 'console', 'title']]];
+const sorting = () => { const [by, up] = (localGet('lib-sort') ?? '').split(' '); return { by: SORTS[by] ? by : 'started', up: up === 'up' }; };
+function librarySorted() {
+  const { by, up } = sorting(), { of, asc, text } = SORTS[by], turn = up === !!asc ? -1 : 1;
+  return libraryList().map(e => ({ e, v: of(e) })).sort((a, b) => (a.v == null) - (b.v == null) || (a.v === b.v ? 0 : (text ? a.v.localeCompare(b.v, 'en', { sensitivity: 'base', numeric: true }) : a.v < b.v ? -1 : 1) * turn) || newer(a.e, b.e) * (by === 'started' && up ? -1 : 1)).map(x => x.e);
+}
+const sortBar = () => { const { by, up } = sorting(); return `<label for="lib-sort">Sort by</label><select id="lib-sort">${SETS.map(([n, l]) => `<optgroup label="${n}">${l.map(k => `<option value="${k}" ${k === by ? 'selected' : ''}>${SORTS[k].name}</option>`).join('')}</optgroup>`).join('')}</select><button data-act="turn">${SORTS[by].ways[+up]}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${up ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6'}"/></svg></button>`; };
+const sortNow = (by, up) => { localSet('lib-sort', `${by}${up ? ' up' : ''}`); $('#sorts').innerHTML = sortBar(); $('#results').innerHTML = results(); };
 const filterLabel = () => { const n = [state.libYear, state.platform, state.genre].filter(Boolean).length; return n ? `Filter (${n})` : 'Filter'; };
 function results() {
   if (state.tab === 'backlog') {
@@ -112,10 +140,10 @@ function results() {
     const list = state.entries.filter(e => e.status === 'backlog' && hits(e) && (!state.owned || e.owned)).sort((a, b) => by(a, b) || a.title.localeCompare(b.title));
     return list.length ? `<div class="grid" style="margin-top:14px">${list.map(backTile).join('')}</div>` : `<p class="wait">Nothing here. Add a game and set it to Backlog.</p>`;
   }
-  const list = libraryList();
+  const list = librarySorted(), { head } = SORTS[sorting().by];
   if (!list.length) return `<p class="wait">No games match. Clear a filter or add one.</p>`;
-  const years = Map.groupBy ? Map.groupBy(list, yearOf) : list.reduce((m, e) => m.set(yearOf(e), [...(m.get(yearOf(e)) ?? []), e]), new Map());
-  return [...years].map(([y, g]) => `<section><div class="year"><h2>${y}</h2><span class="soft">${g.length} ${g.length === 1 ? 'game' : 'games'}, average ${avg(rated(g))}</span></div><div class="grid">${g.map(tile).join('')}</div></section>`).join('');
+  const groups = new Map(); for (const e of list) { const k = head(e); if (groups.has(k)) groups.get(k).push(e); else groups.set(k, [e]); }
+  return [...groups].map(([y, g]) => `<section><div class="year"><h2>${esc(y)}</h2><span class="soft">${g.length} ${g.length === 1 ? 'game' : 'games'}${rated(g).length && !/^Rated/.test(y) ? `, average ${avg(rated(g))}` : ''}</span></div><div class="grid">${g.map(tile).join('')}</div></section>`).join('');
 }
 const yearsLogged = () => [...new Set(logged().map(yearOf))].filter(y => y !== 'No date').sort().reverse();
 const inYear = y => logged().filter(e => yearOf(e) === y);
@@ -175,6 +203,7 @@ function libraryScreen() {
   return `<div class="top"><h1>Library</h1><a class="cave" href="/cave">3D cave</a><button id="filters" aria-haspopup="dialog">${filterLabel()}</button></div>
   <input id="q" type="search" placeholder="Search ${all.length} games" aria-label="Search titles and notes" value="${esc(state.q)}">
   <div class="row">${['', 'playing', 'ongoing', 'finished', 'bounced', 'played'].map(s => `<button data-status="${s}" aria-pressed="${s === state.status}">${s ? LABEL[s] : 'All'}</button>`).join('')}</div>
+  <div id="sorts">${sortBar()}</div>
   <div id="results">${results()}</div>${credit()}`;
 }
 /* ---------- Pick my next game ----------
@@ -687,6 +716,7 @@ document.addEventListener('click', async ev => {
   else if ('close' in d) { if (docked()) closeAdd(); else sheet.close(); }
   else if ('status' in d) { state.status = d.status; for (const b of $$('[data-status]')) b.setAttribute('aria-pressed', b === t); $('#results').innerHTML = results(); }
   else if (d.year) { state.year = d.year; if (state.tab === 'home') draw(); else openTab('home'); }
+  else if (d.act === 'turn') { const { by, up } = sorting(); sortNow(by, !up); $('[data-act=turn]').focus({ preventScroll: true }); }
   else if (d.sort) { state.sort = d.sort; for (const b of $$('[data-sort]')) b.setAttribute('aria-pressed', b === t); $('#results').innerHTML = results(); }
   else if (t.id === 'filters') openFilter();
   else if (d.pick) { state[d.pick] = state[d.pick] === d.value ? '' : d.value; filtered(); }
@@ -754,6 +784,7 @@ document.addEventListener('input', ev => {
   else if (t.id === 'i-price') { t.dataset.mine = 1; const n = $('#price-note'); if (n) n.hidden = true; }
 });
 document.addEventListener('change', ev => {
+  if (ev.target.id === 'lib-sort') { sortNow(ev.target.value, false); $('#lib-sort').focus({ preventScroll: true }); return; }
   if (ev.target.id === 'span') { state.span = ev.target.value; draw(); scrollTo(0, 0); $('#span')?.focus({ preventScroll: true }); return; }
   const t = ev.target;
   if (['status', 'gamepass', 'replay', 'owned'].includes(t.name)) suggestPrice();
