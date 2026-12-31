@@ -1,4 +1,4 @@
-import { checkForUpdate, startUpdate, updateStatus, version } from './update.js';
+import { checkForUpdate, startUpdate, updateStatus, label as release, version } from './update.js';
 import { coverLink, readPicture, readRoom, readSpines, savePicture, saveRoom, saveSpines } from './cave.js';
 import { beatStatus, fillTimes } from './beat.js';
 import { comingUp } from './match.js';
@@ -194,7 +194,7 @@ async function api(req, env) {
     const tag = `W/"${[version, await revOf(env), +!!env.RAWG_KEY, +hasIgdb(env), +hasBackup(env), await updateStatus(env).then(u => u?.version ?? '')].join('-')}"`; // read before the log, so a change in between is picked up next time
     if (req.headers.get('if-none-match') === tag) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-store' } });
     const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
-    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), version, scoresLeft: await scoresLeft(env), prices: await prices(env), update: await updateStatus(env), backup: await backupStatus(env) }, 200, { etag: tag });
+    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), version: release, scoresLeft: await scoresLeft(env), prices: await prices(env), update: await updateStatus(env), backup: await backupStatus(env) }, 200, { etag: tag });
   }
   if (path === '/api/version' && method === 'GET') return json({ version });
   if (path === '/api/update' && method === 'POST') { const wrong = await startUpdate(env); if (wrong) throw new Bad(wrong, 502); return json({ ok: true }); }

@@ -1,5 +1,6 @@
 {
-  "version": 22,
+  "version": 23,
+  "label": "1.23",
   "news": [
     "Extras can save one file to move your whole log, art and cave to the shared Game Log",
     "Opens faster and uses far less of the free database allowance. Your log also shows when you’re offline",

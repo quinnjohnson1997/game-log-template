@@ -5,7 +5,7 @@ import own from '../version.json' with { type: 'json' };
 
 const FROM = 'quinnjohnson1997/game-log-template', HOUR = 3600e3;
 const repo = env => (/^[\w.-]+\/[\w.-]+$/.test(env.UPDATE_REPO ?? '') ? env.UPDATE_REPO : null);
-export const version = own.version;
+export const version = own.version, label = own.label; // version counts every release and is what updates compare; label is what people see
 
 /** Once an hour, see which version the template is on. */
 export async function checkForUpdate(env) {
