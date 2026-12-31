@@ -30,7 +30,7 @@ async function rawgSearch(env, q) {
   const p = new URLSearchParams({ key: env.RAWG_KEY, search: q, page_size: '8' });
   return ((await getJson(`https://api.rawg.io/api/games?${p}`)).results ?? []).map(fromRawg);
 }
-async function rawgById(env, id) {
+export async function rawgById(env, id) {
   if (!env.RAWG_KEY) return null;
   return fromRawg(await getJson(`https://api.rawg.io/api/games/${id}?${new URLSearchParams({ key: env.RAWG_KEY })}`));
 }
@@ -52,7 +52,7 @@ export function steamDate(text) { // "25 Sep, 2025" or "Sep 25, 2025"
   const month = 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[2] ?? m[3]) / 3 + 1;
   return month >= 1 ? `${m[5]}-${String(month).padStart(2, '0')}-${(m[1] ?? m[4]).padStart(2, '0')}` : null;
 }
-async function steamById(id) {
+export async function steamById(id) {
   const p = new URLSearchParams({ appids: id, cc: 'ca', l: 'english', filters: 'basic,genres,metacritic,release_date' });
   const entry = (await getJson(`https://store.steampowered.com/api/appdetails?${p}`))?.[id];
   if (!entry?.success) return null;

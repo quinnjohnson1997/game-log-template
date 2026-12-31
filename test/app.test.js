@@ -316,3 +316,17 @@ test('stats: holds up with any size of log, and every figure opens the games beh
   }
   state.span = ''; const html = S.html('', ''), bar = /<span>finished, not bounced|<span>Games<\/span><b>(\d+)/.exec(html); assert.equal(bar[1], '18');
 });
+
+test('a game whose RAWG half is another game takes Steam’s details instead, once, and the rest are left alone', async () => {
+  const c = await client({ RAWG_KEY: 'k' }); await c.signIn(); const db = c.env.DB, one = async id => (await c.call('entries')).data.entries.find(e => e.id === id), run = () => worker.scheduled({ scheduledTime: Date.UTC(2027, 0, 1, 0, 5) }, c.env);
+  await db.prepare('DELETE FROM entries').run();
+  const put = (id, title, rawg, slug, steam, released, more = {}) => { const e = { id, title, status: 'finished', started: '2026-03-22', precision: 'day', genres: '["Action"]', art_url: 'https://pics.test/a.jpg', metacritic: 88, rawg_id: rawg, rawg_slug: slug, steam_id: steam, released, match_state: 'matched', art_pass: 1, checked_at: new Date().toISOString(), ...more }; return db.prepare(`INSERT INTO entries (${Object.keys(e)}) VALUES (${Object.keys(e).map(() => '?')})`).bind(...Object.values(e)).run(); };
+  await put(1, 'Resident Evil Requiem', 56183, 'resident-evil-2002', 3764200, '2002-03-22', { hltb: 12 }); await db.prepare("INSERT INTO settings (key, value) VALUES ('beat-1', 'found')").run();
+  await put(2, 'Dispatch', 77, 'dispatch-2', 2592160, '2025-10-22', { hltb: 9 }); // an odd web name, but the right game
+  await put(3, 'Resident Evil', 56183, 'resident-evil-2002', null, '2002-03-22'); await put(4, 'Resident Evil Requiem', 56183, 'resident-evil-2002', null, '2002-03-22', { art_pass: 0, art_url: null });
+  net.down = true; await run(); net.down = false; assert.equal((await one(1)).released, '2002-03-22'); // an outage changes nothing, and it's tried again
+  for (let i = 0; i < 3; i++) await run();
+  const a = await one(1), steamDay = (await one(4)).released; assert.notEqual(steamDay, '2002-03-22'); assert.deepEqual([a.released, a.rawg_id, a.rawg_slug, a.steam_id, a.metacritic, a.hltb, a.title, a.started], [steamDay, null, null, 3764200, 88, null, 'Resident Evil Requiem', '2026-03-22']);
+  const b = await one(2), d = await one(3); assert.deepEqual([b.released, b.rawg_id, b.hltb], ['2025-10-22', 77, 9]); assert.deepEqual([d.released, d.rawg_id], ['2002-03-22', 56183]);
+  net.calls.length = 0; await run(); assert.equal(net.calls.filter(u => /56183|appdetails/.test(u)).length, 0); // done once
+});

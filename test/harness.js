@@ -11,8 +11,9 @@ const { forgetSetup } = await import('../src/setup.js');
 const S = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps';
 const app = (id, name, metascore = '') => ({ type: 'app', id, name, metascore, tiny_image: `${S}/${id}/capsule_231x87.jpg` });
 // Names, ids and scores as Steam returned them on 28 Dec 2026
-const STEAM = [app(1145350, 'Hades II', '94'), app(2950840, 'Hades II Original Soundtrack'), app(1693980, 'Dead Space', '87'), app(1238060, 'Dead Space™ 3', '78'), app(47780, 'Dead Space™ 2', '87'), app(17470, 'Dead Space (2008)', '87'), app(1086940, "Baldur's Gate 3", '96'), app(501300, 'What Remains of Edith Finch', '89'), app(4384550, 'Call of Duty®: Black Ops 6')];
-const RAWG = [{ id: 1, slug: 'metroid-dread', name: 'Metroid Dread', released: '2021-10-08', background_image: 'https://media.rawg.io/dread.jpg', metacritic: 88, genres: [{ name: 'Action' }], platforms: [{ platform: { name: 'Nintendo Switch' } }] },
+const STEAM = [app(3764200, 'Resident Evil Requiem'), app(2592160, 'Dispatch'), app(1145350, 'Hades II', '94'), app(2950840, 'Hades II Original Soundtrack'), app(1693980, 'Dead Space', '87'), app(1238060, 'Dead Space™ 3', '78'), app(47780, 'Dead Space™ 2', '87'), app(17470, 'Dead Space (2008)', '87'), app(1086940, "Baldur's Gate 3", '96'), app(501300, 'What Remains of Edith Finch', '89'), app(4384550, 'Call of Duty®: Black Ops 6')];
+const RAWG = [{ id: 56183, slug: 'resident-evil-2002', name: 'Resident Evil (2002)', released: '2002-03-22', background_image: 'https://media.rawg.io/re.jpg', metacritic: 91, genres: [{ name: 'Action' }], platforms: [] }, { id: 77, slug: 'dispatch-2', name: 'Dispatch', released: '2025-10-22', background_image: null, metacritic: null, genres: [], platforms: [] },
+  { id: 1, slug: 'metroid-dread', name: 'Metroid Dread', released: '2021-10-08', background_image: 'https://media.rawg.io/dread.jpg', metacritic: 88, genres: [{ name: 'Action' }], platforms: [{ platform: { name: 'Nintendo Switch' } }] },
   { id: 2, slug: 'picross-s', name: 'PICROSS S', released: '2017-09-28', background_image: 'https://media.rawg.io/picross.jpg', metacritic: 67, genres: [{ name: 'Puzzle' }], platforms: [] }];
 export const repo = {};
 export const net = { down: false, calls: [] };

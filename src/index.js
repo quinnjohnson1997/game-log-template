@@ -2,6 +2,7 @@ import { checkForUpdate, startUpdate, updateStatus, version } from './update.js'
 import { coverLink, readPicture, readRoom, readSpines, savePicture, saveRoom, saveSpines } from './cave.js';
 import { beatStatus, fillTimes } from './beat.js';
 import { comingUp } from './match.js';
+import { mend, mendOld } from './mend.js';
 import { fromRadar, radar } from './radar.js';
 import { fillScores, scoresLeft } from './scores.js';
 import { fillPrices, prices } from './prices.js';
@@ -110,7 +111,8 @@ async function noMatch(env, entry) {
 /** Swap a plain screenshot for art with the title in it. Touches nothing else. */
 async function upgradeArt(env, entry) {
   const best = canReplaceArt(entry.art_url) && (entry.steam_id || !comingUp(entry)) ? await titledArt({ names: [entry.lookup || entry.title, entry.rawg_slug?.replaceAll('-', ' ')], steam_id: entry.steam_id, released: entry.released }) : {};
-  await update(env, entry.id, { art_pass: 1, ...(best.art ? { art_url: best.art, steam_id: best.steam_id } : {}) });
+  const next = await update(env, entry.id, { art_pass: 1, ...(best.art ? { art_url: best.art, steam_id: best.steam_id } : {}) });
+  if (next.steam_id !== entry.steam_id) { const fix = await mend(env, next); if (fix) await update(env, entry.id, fix); } // Steam was found by title, so it may not be the game RAWG gave
 }
 
 /** Runs every minute, app open or not. Fills in new games, and once an hour rechecks a few still missing art or a score. */
@@ -132,6 +134,7 @@ async function fillInBackground(env, hourly) {
   }
   await fillScores(env, results.length ? 1 : 4);
   await fillTimes(env, results.length ? 3 : 5); // fewer when there's other work this minute
+  if (!results.length) await mendOld(env, row, update).catch(e => console.error('recheck failed', e?.message));
   let down = 0;
   for (const entry of results.map(row)) {
     try { await work(env, entry); down = 0; }
