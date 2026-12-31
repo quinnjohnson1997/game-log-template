@@ -185,7 +185,7 @@ async function api(req, env) {
 
   if (path === '/api/entries' && method === 'GET') {
     const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all();
-    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), scoresLeft: await scoresLeft(env), prices: await prices(env), update: await updateStatus(env), backup: await backupStatus(env) });
+    return json({ entries: results.map(row), rawg: !!env.RAWG_KEY, igdb: hasIgdb(env), beat: await beatStatus(env), version, scoresLeft: await scoresLeft(env), prices: await prices(env), update: await updateStatus(env), backup: await backupStatus(env) });
   }
   if (path === '/api/version' && method === 'GET') return json({ version });
   if (path === '/api/update' && method === 'POST') { const wrong = await startUpdate(env); if (wrong) throw new Bad(wrong, 502); return json({ ok: true }); }

@@ -99,7 +99,7 @@ const inBoth = () => state.entries.filter(e => e.status === 'backlog' && playedB
 const history = e => `${label(e)}${when(e) ? `, ${e.precision === 'day' && monthOf(e) ? `${MONTHS[monthOf(e) - 1]} ${when(e).slice(0, 4)}` : nice(when(e), e.precision)}` : ''}`;
 
 /* ---------- Screens ---------- */
-const credit = () => `<footer>Game details from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a>, <a href="https://store.steampowered.com" target="_blank" rel="noopener">Steam</a>${state.beat?.on ? ', <a href="https://www.igdb.com" target="_blank" rel="noopener">IGDB</a>' : ''} and <a href="https://en.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>. Scores by <a href="https://www.metacritic.com" target="_blank" rel="noopener">Metacritic</a>.</footer>`;
+const credit = () => `<footer>Game details from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a>, <a href="https://store.steampowered.com" target="_blank" rel="noopener">Steam</a>${state.beat?.on ? ', <a href="https://www.igdb.com" target="_blank" rel="noopener">IGDB</a>' : ''} and <a href="https://en.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>. Scores by <a href="https://www.metacritic.com" target="_blank" rel="noopener">Metacritic</a>.${state.version ? `<p class="version">Version ${state.version}</p>` : ''}</footer>`;
 const hits = e => !state.q || `${e.title} ${e.notes ?? ''}`.toLowerCase().includes(state.q.toLowerCase());
 const logged = () => state.entries.filter(e => e.status !== 'backlog');
 const allGenres = list => [...new Set(list.flatMap(e => e.genres))].sort();
@@ -279,21 +279,21 @@ function lastImport() {
   const all = new Map(); for (const e of state.entries) { const m = /^import:([a-z0-9]+):/.exec(e.source ?? ''); if (m) all.set(m[1], (all.get(m[1]) ?? 0) + 1); } const [stamp, n] = [...all].sort((a, b) => parseInt(b[0], 36) - parseInt(a[0], 36))[0] ?? [], at = parseInt(stamp, 36); if (!stamp || Date.now() - at > 14 * 864e5) return '';
   return `<section class="panel" id="imported"><h3>Your last import</h3><p>${plural(n, 'game')} on ${new Date(at).toLocaleDateString('en-CA', { month: 'long', day: 'numeric' })}. Undoing it removes them, along with any changes you’ve made to them since.</p><button data-act="un-import" data-stamp="${stamp}">Undo this import</button></section>`;
 }
+/* ---------- Stats (stats.js) and its Extras page ---------- */
+let numbers; const stats = () => numbers ??= window.gameStats({ state, esc, plural, sum, rated, when, monthOf, yearOf, order, money, nice, label, MONTHS, LONG, nameKey, logged, today, costOf, scoreBox, show, bar, detail });
+const attention = () => state.entries.some(e => e.match_state === 'review') || state.backup?.error || state.beat?.error || state.update;
 function statsScreen() {
-  const list = logged(), years = yearsLogged(), timed = finishedLength(list);
-  const genres = Object.entries(tally(list, e => e.genres)).sort((a, b) => b[1] - a[1]).slice(0, 10), tagged = list.filter(e => e.genres.length).length;
-  const dist = tally(list, e => (e.rating == null ? null : Math.floor(e.rating)));
-  const both = list.filter(e => e.rating != null && e.metacritic).map(e => ({ e, gap: e.rating - e.metacritic / 10 })).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)).slice(0, 6);
+  if (state.extras) return extrasScreen();
+  return stats().html(`${reviewBanner()}<div class="top"><h1>Stats</h1><button data-act="extras" ${attention() ? 'class="news" aria-label="Extras, something needs a look"' : ''}>Extras</button></div>`, `<div class="stats">${pastReviews()}</div>${credit()}`);
+}
+/** The upkeep: lookups, lists in and out, backup, the reel, signing out. */
+function extrasScreen() {
   const pending = state.entries.filter(e => e.match_state === 'pending').length, review = state.entries.filter(e => e.match_state === 'review');
-  return `${reviewBanner()}<div class="top"><h1>All time</h1></div>${updateNotice()}
-  <dl class="nums">${num('Games', list.length)}${num('Finished', list.filter(e => e.status === 'finished').length)}${num('Average rating', avg(rated(list)))}${num('Average length', timed.length ? `${Math.round(sum(timed, e => e.hours) / timed.length)} h` : '–')}${num('Spent', money(sum(list, e => e.price)))}${num('On Game Pass', list.filter(e => e.gamepass).length)}</dl>
-  <div class="stats"><section class="wide"><h2>Year by year</h2><div class="scroll"><table><thead><tr><th>Year</th><th>Games</th><th>Done</th><th>Avg</th><th>Hours</th><th>Spent</th></tr></thead><tbody>${years.map(y => { const g = inYear(y); return `<tr><td><button data-year="${y}">${y}</button></td><td>${g.length}</td><td>${finishedIn(y)}</td><td>${avg(rated(g))}</td><td>${Math.round(sum(g, e => e.hours)) || '–'}</td><td>${sum(g, e => e.price) ? money(sum(g, e => e.price)) : '–'}</td></tr>`; }).join('')}</tbody></table></div><p class="soft small">Tap a year to see its shelf.</p></section>
-  <section><h2>Genres</h2>${genres.length ? bars(genres) : '<p class="soft">No genres yet.</p>'}${tagged < list.length ? `<p class="soft small">${tagged} of ${list.length} games have genres so far.</p>` : ''}</section>
-  <section ${rated(list).length ? '' : 'hidden'}><h2>How you score</h2>${columns(Array.from({ length: 11 }, (_, n) => [String(n), dist[n] ?? 0]).filter(([n]) => n >= 3))}<p class="soft small">Halves count with the number below, so 8.5 sits under 8.</p></section>
-  ${both.length ? `<section><h2>Where you and the critics differ</h2><ul class="list">${both.map(({ e }) => `<li><button class="plain" style="text-align:start" data-open="${e.id}">${esc(e.title)}</button>${scoreBox(e.rating)}<span class="mc" title="Metacritic">${e.metacritic}</span></li>`).join('')}</ul></section>` : ''}${pastReviews()}</div>
-  ${api.preview ? '' : `<section class="panel" id="lookups"><h3>Art, genre and Metacritic lookups</h3>${lookupPanel(pending, review)}</section>
-  ${lastImport()}<section class="panel" id="backup" ${state.backup?.on ? '' : 'hidden'}>${backupPanel()}</section>
-  <p style="margin-top:16px;display:flex;gap:20px;flex-wrap:wrap"><button class="plain" data-act="import">Import a list</button><a href="/api/export" download style="padding:10px 0">Download everything as CSV</a><a href="/reel" style="padding:10px 0">Play the reel</a><button class="plain" id="logout">Sign out</button></p>`}${credit()}`;
+  return `<div class="top"><h1>Extras</h1><button data-act="extras">Back to stats</button></div><div class="extras">${updateNotice()}${api.preview ? '' : `<section class="panel"><h3>Your list</h3><p>Bring games in from a CSV, or save a copy of everything here.</p><div class="row wrap"><button data-act="import">Import a list</button><a class="button" href="/api/export" download>Download as CSV</a></div></section>
+  ${lastImport()}<section class="panel" id="lookups"><h3>Art, genre and Metacritic lookups</h3>${lookupPanel(pending, review)}</section>
+  <section class="panel" id="backup" ${state.backup?.on ? '' : 'hidden'}>${backupPanel()}</section>
+  <section class="panel"><h3>The reel</h3><p>A one-minute tour of the app, played with your own games.</p><a class="button" href="/reel">Play the reel</a></section>
+  <button id="logout">Sign out</button>`}</div>${credit()}`;
 }
 
 /* ---------- The shelf ----------
@@ -395,7 +395,7 @@ function draw() {
   $('#view').innerHTML = { home: homeScreen, library: libraryScreen, backlog: backlogScreen, stats: statsScreen }[state.tab]();
   document.body.dataset.tab = state.tab;
   const y = reviewYear(); $('#tabs [data-tab=stats]').classList.toggle('news', !!y && !reviewSeen(y));
-  if (state.tab === 'home') setUpShelf(); else if (state.tab === 'stats') { fillTimes(); fillScores(); }
+  if (state.tab === 'home') setUpShelf(); else if (state.tab === 'stats') { fillTimes(); fillScores(); if (!state.extras) stats().ready(); }
   paintTop();
 }
 function loginScreen(error = '') {
@@ -676,9 +676,13 @@ async function fillAll() {
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button'); if (!t) return;
   const d = t.dataset, id = +(t.closest('[data-id]')?.dataset.id || 0);
-  if (d.tab) { const adding = docked(); if (adding) closeAdd(); if (d.tab === state.tab) { if (!adding) scrollTo({ top: 0, behavior: 'smooth' }); } else openTab(d.tab); }
+  if (d.tab) { const adding = docked(); if (adding) closeAdd(); if (d.tab === state.tab && state.extras) openTab(d.tab); else if (d.tab === state.tab) { if (!adding) scrollTo({ top: 0, behavior: 'smooth' }); } else openTab(d.tab); }
   else if (t.id === 'add') addGame(t);
   else if (d.open) detail(+d.open);
+  else if (d.proof) stats().open(+d.proof);
+  else if (d.jump) stats().jump(d.jump);
+  else if (d.span) { state.span = d.span; draw(); scrollTo(0, 0); }
+  else if (d.act === 'extras') { state.extras = !state.extras; draw(); scrollTo(0, 0); }
   else if (d.match) matchSheet(+d.match);
   else if ('close' in d) { if (docked()) closeAdd(); else sheet.close(); }
   else if ('status' in d) { state.status = d.status; for (const b of $$('[data-status]')) b.setAttribute('aria-pressed', b === t); $('#results').innerHTML = results(); }
@@ -750,6 +754,7 @@ document.addEventListener('input', ev => {
   else if (t.id === 'i-price') { t.dataset.mine = 1; const n = $('#price-note'); if (n) n.hidden = true; }
 });
 document.addEventListener('change', ev => {
+  if (ev.target.id === 'span') { state.span = ev.target.value; draw(); scrollTo(0, 0); $('#span')?.focus({ preventScroll: true }); return; }
   const t = ev.target;
   if (['status', 'gamepass', 'replay', 'owned'].includes(t.name)) suggestPrice();
   if (t.name === 'status') statusFields(true);
@@ -801,7 +806,7 @@ filter.addEventListener('click', ev => { if (ev.target === filter) closeFilter()
 
 let opening = 0;
 function openTab(tab, keepHash) {
-  state.tab = tab; state.q = ''; if (!keepHash) location.hash = tab;
+  state.tab = tab; state.q = ''; state.extras = false; if (!keepHash) location.hash = tab;
   if (!state.entries) return;
   markTab(); const run = ++opening; // the menu answers first, then the screen changes underneath
   requestAnimationFrame(() => requestAnimationFrame(() => { if (run === opening && state.entries) { draw(); scrollTo(0, 0); } }));
@@ -942,7 +947,7 @@ async function drawCard(f) {
 }
 
 async function start() {
-  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.scoresLeft = r.scoresLeft ?? 0; state.prices = r.prices ?? {}; state.update = r.update; draw(); const g = +new URLSearchParams(location.search).get('game'); if (g) { window.history.replaceState(null, '', `/${location.hash}`); if (find(g)) detail(g); } fillAll(); setTimeout(warmUp, 400); } // ?game=12 comes from the 3D cave
+  try { const r = await api.load(); state.entries = r.entries; state.rawg = r.rawg; state.backup = r.backup; state.beat = r.beat; state.scoresLeft = r.scoresLeft ?? 0; state.prices = r.prices ?? {}; state.version = r.version; state.update = r.update; draw(); const g = +new URLSearchParams(location.search).get('game'); if (g) { window.history.replaceState(null, '', `/${location.hash}`); if (find(g)) detail(g); } fillAll(); setTimeout(warmUp, 400); } // ?game=12 comes from the 3D cave
   catch (e) { if (!$('#login')) $('#view').innerHTML = `<p class="wait">${esc(e.message)}</p>`; }
 }
 start();

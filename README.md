@@ -42,7 +42,7 @@ You need free accounts at [GitHub](https://github.com/signup), [Cloudflare](http
 
 - **"No password on the server yet"**: `APP_PASSWORD` hasn't reached the app. Check its name and publish again.
 - **The build fails**: check the database ID in `wrangler.jsonc`.
-- **Stats says "Only Steam is connected"**: the app doesn't have `RAWG_KEY`.
+- **Extras says "Only Steam is connected"**: the app doesn't have `RAWG_KEY`.
 
 ## Time to beat and console covers (optional)
 
@@ -55,7 +55,7 @@ doesn't sell. It uses a Twitch account.
 3. Open it, copy the Client ID, then make a New Secret and copy that too.
 4. In Cloudflare, next to `RAWG_KEY`, add them as `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`, then publish again.
 
-Stats shows the times being filled in, or says if the keys were refused.
+Extras (in Stats) shows the times being filled in, or says if the keys were refused.
 
 ## If an AI agent is setting this up
 
@@ -118,7 +118,7 @@ trust them. Changes you made to the app's files are replaced, apart from `wrangl
 
 ## Import a list of games
 
-Stats, then Import a list (also in the + form). Choose a CSV or paste one game per line. You match the columns, sort any games with no status, and check everything before it saves. Undo it from Stats for two weeks.
+Stats, Extras, then Import a list (also in the + form). Choose a CSV or paste one game per line. You match the columns, sort any games with no status, and check everything before it saves. Undo it from Extras for two weeks.
 
 ## Weekly backup (optional)
 
@@ -128,9 +128,9 @@ Stats, then Import a list (also in the + form). Choose a CSV or paste one game p
 3. In `wrangler.jsonc`, set `BACKUP_REPO` to `your-github-name/game-log-backup`.
 4. Add the token as a secret called `BACKUP_TOKEN` and publish again.
 
-Stats then shows the last backup and a **Back up now** button. To restore one:
+Extras (in Stats) then shows the last backup and a **Back up now** button. To restore one:
 `node scripts/restore.mjs game-log.json > restore.sql`, then `npx wrangler d1 execute game-log --remote --file restore.sql`.
-This replaces everything in the log. Without backups set up, Stats still has a CSV download.
+This replaces everything in the log. Without backups set up, Extras still has a CSV download.
 
 ## Good to know
 
@@ -143,7 +143,7 @@ This replaces everything in the log. Without backups set up, Stats still has a C
 - Scores are Metacritic critic scores, by way of RAWG and Steam, then Wikipedia for games those two don't have. Steam's lookup is unofficial and could change.
 - The **3D cave** opens from Library. The first visit loads the art for your whole library, so use Wi-Fi. Everything in
   the room can be changed under Customize.
-- **The reel** at the bottom of Stats plays a short promo with your own games in it. Screen-record it to share.
+- **The reel** in Stats, Extras plays a short promo with your own games in it. Screen-record it to share.
 - RAWG's free plan is for non-commercial use and asks for the credit link at the bottom of each screen. Please leave it there.
 - **Prices** are Steam's regular prices in Canadian dollars. Type over them if you paid something else.
 
