@@ -1,10 +1,10 @@
 {
-  "version": 21,
+  "version": 22,
   "news": [
+    "Extras can save one file to move your whole log, art and cave to the shared Game Log",
     "Opens faster and uses far less of the free database allowance. Your log also shows when you’re offline",
     "Fixed: a few games could show the release date of an older game with a similar name. The app rechecks yours by itself",
     "Fill in the gaps: go through your games one at a time and add missing ratings, hours, prices and dates (Stats, Extras)",
-    "Library: sort by any date, score, time, price, cost per hour, status, console or title. Status moved into Filter",
-    "Stats, rebuilt: ratings, genres, consoles, time, money and habits. Tap a figure to see the games behind it"
+    "Library: sort by any date, score, time, price, cost per hour, status, console or title. Status moved into Filter"
   ]
 }

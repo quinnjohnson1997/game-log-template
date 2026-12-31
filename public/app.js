@@ -321,6 +321,7 @@ async function countGaps() { try { const n = (await gaps()).count(forGaps()), p 
 function extrasScreen() {
   const pending = state.entries.filter(e => e.match_state === 'pending').length, review = state.entries.filter(e => e.match_state === 'review');
   return `<div class="top"><h1>Extras</h1><button data-act="extras">Back to stats</button></div><div class="extras">${updateNotice()}${api.preview ? '' : `<section class="panel"><h3>Your list</h3><p>Bring games in from a CSV, or save a copy of everything here.</p><div class="row wrap"><button data-act="import">Import a list</button><a class="button" href="/api/export" download>Download as CSV</a></div></section>
+  <section class="panel"><h3>Move to the shared app</h3><p>Saves one file with every game, the art and scores already found, and your cave. In the shared Game Log, open Extras and choose it. Nothing here changes.</p><a class="button" href="/api/move" download="game-log-move.json">Save the file</a></section>
   <section class="panel" id="gaps"><h3>Fill in the gaps</h3><p><span id="gap-count">Some games are missing details like a rating, price or time played.</span> Go through them one at a time.</p><button data-act="gaps">Start filling in</button></section>
   ${lastImport()}<section class="panel" id="lookups"><h3>Art, genre and Metacritic lookups</h3>${lookupPanel(pending, review)}</section>
   <section class="panel" id="backup" ${state.backup?.on ? '' : 'hidden'}>${backupPanel()}</section>

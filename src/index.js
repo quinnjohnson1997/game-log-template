@@ -247,6 +247,10 @@ async function api(req, env) {
     if (!results.length && errors.length) return json({ error: 'The game databases aren’t answering right now.' }, 502);
     return json({ results });
   }
+  if (path === '/api/move' && method === 'GET') { // everything, as one file the shared app can take in: games with what's been looked up, and the cave
+    const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY id').all(), kept = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('cave', 'spines') OR key GLOB 'cave-pic-*' OR key GLOB 'beat-[0-9]*' OR key GLOB 'score-*'").all();
+    return new Response(JSON.stringify({ app: 'game-log', version: 1, entries: results.map(row), settings: Object.fromEntries(kept.results.map(r => [r.key, r.value])) }), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="game-log-move.json"', 'cache-control': 'no-store' } });
+  }
   if (path === '/api/export' && method === 'GET') {
     const { results } = await env.DB.prepare('SELECT * FROM entries ORDER BY COALESCE(started, finished) DESC, id').all();
     return new Response(csv(results.map(row)), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="game-log.csv"', 'cache-control': 'no-store' } });

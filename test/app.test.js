@@ -344,3 +344,8 @@ test('reads stay low: nothing new costs almost nothing, any change is noticed, a
   asked = []; await run(); assert.ok(asked.length <= 3 && !asked.some(q => /FROM entries/.test(q)), asked.join('\n')); // resting
   await c.call('entries', 'POST', { title: 'Hades II', status: 'playing' }); await run(); assert.equal((await c.call('entries')).data.entries.find(e => e.title === 'Hades II').match_state, 'matched'); // and up again at once
 });
+
+test('the moving file holds every game and the cave, and nothing private to this server', async () => {
+  const c = await client(); assert.equal((await c.call('move')).status, 401); await c.signIn(); await c.call('cave', 'PUT', { theme: 'lodge', sign: 'HI' }); const r = await c.call('move'), n = (await c.call('entries')).data.entries.length;
+  assert.equal(r.data.entries.length, n); assert.match(r.data.settings.cave, /lodge/); assert.ok(Object.keys(r.data.settings).every(k => /^(cave|spines|beat-\d+|score-\d+|cave-pic-\d+)$/.test(k)));
+});
