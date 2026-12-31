@@ -1,10 +1,10 @@
 {
-  "version": 18,
+  "version": 19,
   "news": [
-    "Library: sort by any date, score, time, price, cost per hour, status, console or title, in either direction",
+    "Fill in the gaps: go through your games one at a time and add missing ratings, hours, prices and dates (Stats, Extras)",
+    "Library: sort by any date, score, time, price, cost per hour, status, console or title. Status moved into Filter",
     "Stats, rebuilt: ratings, genres, consoles, time, money, habits and backlog, for all time or one year. Tap any figure to see the games behind it",
     "A new Extras page inside Stats for lookups, import, download, backup, the reel and signing out",
-    "The version you're on now shows at the bottom of each page",
-    "Import a list: bring in games from any CSV or a pasted list, match up the columns, and sort what's left (Extras, or the + form)"
+    "The version you're on now shows at the bottom of each page"
   ]
 }

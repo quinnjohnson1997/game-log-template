@@ -150,7 +150,8 @@ async function read(get, name) { batch = null; try { load(await get(), name); dr
 function change(ev) {
   const t = ev.target, d = t.dataset;
   if (t.id === 'imp-file' && t.files[0]) { const f = t.files[0]; if (f.size > 1e7) return drawStart('That file is over 10 MB. Export just the list of games.'); read(async () => decode(await f.arrayBuffer()), f.name); }
-  else if (d.col) { const i = +d.col, had = t.value && t.value !== 'notes' ? job.fields.indexOf(t.value) : -1; if (had >= 0) { job.fields[had] = ''; app.toast(`“${table.columns[had].name}” is left out now`); } job.fields[i] = t.value; job.sure[i] = true; job.over = {}; settle(); again(drawColumns); $(`[data-col="${i}"]`)?.focus(); }
+  else if (d.col) { const i = +d.col, had = t.value && t.value !== 'notes' ? job.fields.indexOf(t.value) : -1; if (had >= 0) { job.fields[had] = ''; app.toast(`“${table.columns[had].name}” is left out now`); } job.fields[i] = t.value; job.sure[i] = true; job.over = {}; settle(); again(drawColumns); if (matchMedia('(pointer:fine)').matches) $(`[data-col="${i}"]`)?.focus(); // on a phone, focus would open the menu again
+  }
   else if ('word' in d) { job.places[d.word] = t.value; remember(); } else if ('system' in d) { job.consoles[d.system] = t.value; remember(); }
   else if (d.row) { job.over[d.row] = t.value; const open = [...app.sheet.querySelectorAll('.imp-by details[open]')].map(x => x.dataset.place); again(drawCheck); for (const x of app.sheet.querySelectorAll('.imp-by details')) if (open.includes(x.dataset.place)) x.open = true; }
   else if (t.id === 'imp-rest' && t.value) putAll(() => t.value); else if (t.id === 'imp-own') { job.own = t.checked; remember(); }

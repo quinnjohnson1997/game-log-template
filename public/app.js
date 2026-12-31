@@ -132,8 +132,8 @@ function librarySorted() {
   return libraryList().map(e => ({ e, v: of(e) })).sort((a, b) => (a.v == null) - (b.v == null) || (a.v === b.v ? 0 : (text ? a.v.localeCompare(b.v, 'en', { sensitivity: 'base', numeric: true }) : a.v < b.v ? -1 : 1) * turn) || newer(a.e, b.e) * (by === 'started' && up ? -1 : 1)).map(x => x.e);
 }
 const sortBar = () => { const { by, up } = sorting(); return `<label for="lib-sort">Sort by</label><select id="lib-sort">${SETS.map(([n, l]) => `<optgroup label="${n}">${l.map(k => `<option value="${k}" ${k === by ? 'selected' : ''}>${SORTS[k].name}</option>`).join('')}</optgroup>`).join('')}</select><button data-act="turn">${SORTS[by].ways[+up]}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${up ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6'}"/></svg></button>`; };
-const sortNow = (by, up) => { localSet('lib-sort', `${by}${up ? ' up' : ''}`); $('#sorts').innerHTML = sortBar(); $('#results').innerHTML = results(); };
-const filterLabel = () => { const n = [state.libYear, state.platform, state.genre].filter(Boolean).length; return n ? `Filter (${n})` : 'Filter'; };
+const sortNow = (by, up) => { localSet('lib-sort', `${by}${up ? ' up' : ''}`); const t = document.createElement('template'); t.innerHTML = sortBar(); $('[data-act=turn]').innerHTML = t.content.querySelector('button').innerHTML; $('#results').innerHTML = results(); };
+const filterLabel = () => { const n = [state.status, state.libYear, state.platform, state.genre].filter(Boolean).length; return n ? `Filter (${n})` : 'Filter'; };
 function results() {
   if (state.tab === 'backlog') {
     const by = { mc: (a, b) => (b.metacritic ?? 0) - (a.metacritic ?? 0), title: () => 0, beat: (a, b) => (a.hltb ?? 1e9) - (b.hltb ?? 1e9), value: (a, b) => (perHour(a) ?? 1e9) - (perHour(b) ?? 1e9), new: (a, b) => b.id - a.id }[state.sort];
@@ -202,7 +202,6 @@ function libraryScreen() {
   const all = logged();
   return `<div class="top"><h1>Library</h1><a class="cave" href="/cave">3D cave</a><button id="filters" aria-haspopup="dialog">${filterLabel()}</button></div>
   <input id="q" type="search" placeholder="Search ${all.length} games" aria-label="Search titles and notes" value="${esc(state.q)}">
-  <div class="row">${['', 'playing', 'ongoing', 'finished', 'bounced', 'played'].map(s => `<button data-status="${s}" aria-pressed="${s === state.status}">${s ? LABEL[s] : 'All'}</button>`).join('')}</div>
   <div id="sorts">${sortBar()}</div>
   <div id="results">${results()}</div>${credit()}`;
 }
@@ -302,6 +301,7 @@ function backupPanel() {
   return `<h3>Weekly backup to GitHub</h3><p>${day ? `Last backup: ${day}.` : 'No backup yet.'}</p>${error ? `<p class="err">The latest try didn’t work. ${esc(error)}</p>` : ''}<button data-act="backup">Back up now</button>`;
 }
 /* ---------- Importing a list (import.js, fetched when it's wanted) ---------- */
+const gaps = () => import('./gaps.js'), forGaps = () => ({ state, sheet, show, bar, esc, plural, nice, label, order, yearOf, today, find, cover, PLATFORMS, put, call: live.call, done: () => { if (state.entries) draw(); } });
 const importer = () => import('./import.js'), forImport = () => ({ state, sheet, show, bar, esc, plural, nice, nameKey, toast, put, call: live.call, open: tab => (state.tab === tab ? draw() : openTab(tab)), done: () => { draw(); fillAll(); } });
 /** The latest import, for two weeks, so it can be taken back. */
 function lastImport() {
@@ -315,10 +315,12 @@ function statsScreen() {
   if (state.extras) return extrasScreen();
   return stats().html(`${reviewBanner()}<div class="top"><h1>Stats</h1><button data-act="extras" ${attention() ? 'class="news" aria-label="Extras, something needs a look"' : ''}>Extras</button></div>`, `<div class="stats">${pastReviews()}</div>${credit()}`);
 }
+async function countGaps() { try { const n = (await gaps()).count(forGaps()), p = $('#gap-count'); if (!p) return; p.textContent = n ? `${plural(n, 'game')} in your library ${n === 1 ? 'is' : 'are'} missing a detail like a rating, price or time played.` : 'Nothing in your library is missing the main details.'; } catch {} }
 /** The upkeep: lookups, lists in and out, backup, the reel, signing out. */
 function extrasScreen() {
   const pending = state.entries.filter(e => e.match_state === 'pending').length, review = state.entries.filter(e => e.match_state === 'review');
   return `<div class="top"><h1>Extras</h1><button data-act="extras">Back to stats</button></div><div class="extras">${updateNotice()}${api.preview ? '' : `<section class="panel"><h3>Your list</h3><p>Bring games in from a CSV, or save a copy of everything here.</p><div class="row wrap"><button data-act="import">Import a list</button><a class="button" href="/api/export" download>Download as CSV</a></div></section>
+  <section class="panel" id="gaps"><h3>Fill in the gaps</h3><p><span id="gap-count">Some games are missing details like a rating, price or time played.</span> Go through them one at a time.</p><button data-act="gaps">Start filling in</button></section>
   ${lastImport()}<section class="panel" id="lookups"><h3>Art, genre and Metacritic lookups</h3>${lookupPanel(pending, review)}</section>
   <section class="panel" id="backup" ${state.backup?.on ? '' : 'hidden'}>${backupPanel()}</section>
   <section class="panel"><h3>The reel</h3><p>A one-minute tour of the app, played with your own games.</p><a class="button" href="/reel">Play the reel</a></section>
@@ -424,7 +426,7 @@ function draw() {
   $('#view').innerHTML = { home: homeScreen, library: libraryScreen, backlog: backlogScreen, stats: statsScreen }[state.tab]();
   document.body.dataset.tab = state.tab;
   const y = reviewYear(); $('#tabs [data-tab=stats]').classList.toggle('news', !!y && !reviewSeen(y));
-  if (state.tab === 'home') setUpShelf(); else if (state.tab === 'stats') { fillTimes(); fillScores(); if (!state.extras) stats().ready(); }
+  if (state.tab === 'home') setUpShelf(); else if (state.tab === 'stats') { fillTimes(); fillScores(); if (!state.extras) stats().ready(); else countGaps(); }
   paintTop();
 }
 function loginScreen(error = '') {
@@ -714,13 +716,12 @@ document.addEventListener('click', async ev => {
   else if (d.act === 'extras') { state.extras = !state.extras; draw(); scrollTo(0, 0); }
   else if (d.match) matchSheet(+d.match);
   else if ('close' in d) { if (docked()) closeAdd(); else sheet.close(); }
-  else if ('status' in d) { state.status = d.status; for (const b of $$('[data-status]')) b.setAttribute('aria-pressed', b === t); $('#results').innerHTML = results(); }
   else if (d.year) { state.year = d.year; if (state.tab === 'home') draw(); else openTab('home'); }
-  else if (d.act === 'turn') { const { by, up } = sorting(); sortNow(by, !up); $('[data-act=turn]').focus({ preventScroll: true }); }
+  else if (d.act === 'turn') { const { by, up } = sorting(); sortNow(by, !up); }
   else if (d.sort) { state.sort = d.sort; for (const b of $$('[data-sort]')) b.setAttribute('aria-pressed', b === t); $('#results').innerHTML = results(); }
   else if (t.id === 'filters') openFilter();
   else if (d.pick) { state[d.pick] = state[d.pick] === d.value ? '' : d.value; filtered(); }
-  else if (t.id === 'clear') { state.libYear = state.platform = state.genre = ''; filtered(); }
+  else if (t.id === 'clear') { state.status = state.libYear = state.platform = state.genre = ''; filtered(); }
   else if (t.id === 'show') closeFilter();
   else if (t.id === 'owned') { state.owned = !state.owned; t.setAttribute('aria-pressed', state.owned); $('#results').innerHTML = results(); }
   else if (t.id === 'unpick') { picked = null; drawFound(''); drawLink(); suggestPrice(); }
@@ -734,6 +735,7 @@ document.addEventListener('click', async ev => {
   else if ('awaited' in d) { state[recent() ? 'recentBy' : 'awaited'] = d.awaited; for (const b of $$('[data-awaited]')) b.setAttribute('aria-pressed', b === t); redrawRadar(); }
   else if (d.radar) addFromRadar(t);
   else if (d.act === 'import') { t.disabled = true; try { const m = await importer(); if (docked()) { $('#add').classList.remove('go'); } m.open(forImport()); markTab(); } catch { toast('That didn’t load. Check your connection and try again.'); } t.disabled = false; }
+  else if (d.act === 'gaps') { t.disabled = true; try { (await gaps()).open(forGaps()); } catch { toast('That didn’t load. Check your connection and try again.'); } t.disabled = false; }
   else if (d.act === 'un-import') (await importer()).undo(forImport(), t, d.stamp);
   else if (d.act === 'quiz') { quiz = { step: 0, at: 0, a: {} }; askNext(); }
   else if (d.answer) { quiz.a[questions()[quiz.step][0]] = d.answer; quiz.step++; askNext(); }
@@ -784,8 +786,9 @@ document.addEventListener('input', ev => {
   else if (t.id === 'i-price') { t.dataset.mine = 1; const n = $('#price-note'); if (n) n.hidden = true; }
 });
 document.addEventListener('change', ev => {
-  if (ev.target.id === 'lib-sort') { sortNow(ev.target.value, false); $('#lib-sort').focus({ preventScroll: true }); return; }
-  if (ev.target.id === 'span') { state.span = ev.target.value; draw(); scrollTo(0, 0); $('#span')?.focus({ preventScroll: true }); return; }
+  if (ev.target.id === 'lib-sort') { sortNow(ev.target.value, false); return; }
+  if (ev.target.id === 'span') { state.span = ev.target.value; draw(); scrollTo(0, 0); if (matchMedia('(pointer:fine)').matches) $('#span')?.focus({ preventScroll: true }); return; // on a phone, focus would open the menu again
+  }
   const t = ev.target;
   if (['status', 'gamepass', 'replay', 'owned'].includes(t.name)) suggestPrice();
   if (t.name === 'status') statusFields(true);
@@ -804,15 +807,15 @@ const TABS = ['home', 'library', 'backlog', 'stats'];
 const filter = $('#filter'), still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function openFilter() {
   const all = logged(), byCount = f => Object.entries(tally(all, f)).sort((a, b) => b[1] - a[1]).map(([v]) => v);
-  const group = (name, key, list) => `<fieldset><legend>${name}</legend><div class="picks">${list.map(v => `<button data-pick="${key}" data-value="${esc(v)}">${esc(v)}</button>`).join('')}</div></fieldset>`;
+  const group = (name, key, list) => `<fieldset><legend>${name}</legend><div class="picks">${list.map(v => `<button data-pick="${key}" data-value="${esc(v)}">${esc(key === 'status' ? LABEL[v] : v)}</button>`).join('')}</div></fieldset>`;
   filter.innerHTML = `<div class="tray" tabindex="-1" autofocus><div class="grab"><i></i><h3 id="filter-title">Filter</h3><button id="clear" class="plain">Clear</button></div>
-    <div class="groups">${group('Platform', 'platform', [...PLATFORMS, ...byCount(e => (e.platform && !PLATFORMS.includes(e.platform) ? e.platform : null))])}${group('Year', 'libYear', yearsLogged())}${group('Genre', 'genre', byCount(e => e.genres))}</div><div class="foot"><button class="primary" id="show" aria-live="polite"></button></div></div>`;
+    <div class="groups">${group('Status', 'status', ['playing', 'ongoing', 'finished', 'bounced', 'played'])}${group('Platform', 'platform', [...PLATFORMS, ...byCount(e => (e.platform && !PLATFORMS.includes(e.platform) ? e.platform : null))])}${group('Year', 'libYear', yearsLogged())}${group('Genre', 'genre', byCount(e => e.genres))}</div><div class="foot"><button class="primary" id="show" aria-live="polite"></button></div></div>`;
   markPicks(); filter.showModal(); $('.tray', filter).offsetHeight; filter.classList.add('in');
 }
 function markPicks() {
   for (const b of $$('[data-pick]', filter)) b.setAttribute('aria-pressed', state[b.dataset.pick] === b.dataset.value);
   const n = libraryList().length; $('#show').textContent = n ? `Show ${plural(n, 'game')}` : 'No games match';
-  $('#clear').style.visibility = state.libYear || state.platform || state.genre ? '' : 'hidden';
+  $('#clear').style.visibility = state.status || state.libYear || state.platform || state.genre ? '' : 'hidden';
 }
 function filtered() {
   markPicks(); $('#filters').textContent = filterLabel();
