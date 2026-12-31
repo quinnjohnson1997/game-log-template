@@ -20,7 +20,7 @@ function games() { // every game in the file, with where it's going
 }
 function load(text, name) {
   table = parse(text); const g = guess(table.columns); if (table.rows > 5000) throw new Error('That’s more than 5,000 rows. Split the file up and import it in parts.');
-  job = { text: text.length < 1.5e6 ? text : null, name, step: 'columns', fields: g.map(x => x.field), sure: g.map(x => x.sure), places: {}, consoles: {}, console: '', over: {}, repeats: 'skip', own: true, noughts: true, stamp: Date.now().toString(36) }; settle();
+  job = { text: text.length < 1.5e6 ? text : null, name, step: 'columns', fields: g.map(x => x.field), sure: g.map(x => x.sure || g.length === 1), places: {}, consoles: {}, console: '', over: {}, repeats: 'skip', own: true, noughts: true, stamp: Date.now().toString(36) }; settle();
 }
 /** Work out what the chosen columns need asking about. Called when the columns change. */
 function settle() {
@@ -54,7 +54,7 @@ function drawColumns() {
 }
 function drawWords() {
   const words = tallyOf(valuesOf('status')), systems = tallyOf(valuesOf('platform')), odd = systems.filter(s => !consoleOf(s.text)), easy = systems.filter(s => consoleOf(s.text)), out = [];
-  if (words.length) out.push(`<section><h3>Your statuses</h3><p class="soft small">Where each one goes in Game Log.</p><ul class="imp-map">${words.slice(0, 60).map(({ text, n }) => { const k = text.toLowerCase(), now = job.places[k] ?? placeOf(text) ?? 'ask'; return `<li><span><b>${app.esc(text)}</b><span class="soft small">${app.plural(n, 'game')}</span></span><select data-word="${app.esc(k)}" aria-label="Where ${app.esc(text)} goes">${Object.entries(PLACES).map(([v, l]) => option(v, l, now)).join('')}${option('ask', 'I’ll sort these next', now)}${option('skip', 'Don’t add these', now)}</select></li>`; }).join('')}</ul></section>`);
+  if (words.length) out.push(`<section><h3>Your statuses</h3><p class="soft small">Where each one goes in Game Log.</p><ul class="imp-map">${words.slice(0, 60).map(({ text, n }) => { const k = text.toLowerCase(), now = job.places[k] ?? placeOf(text) ?? 'ask'; return `<li><span><b>${app.esc(text)}</b><span class="soft small">${app.plural(n, 'game')}</span></span><select data-word="${app.esc(k)}" aria-label="Where ${app.esc(text)} goes">${Object.entries(PLACES).map(([v, l]) => option(v, l, now)).join('')}${option('ask', 'Ask me next', now)}${option('skip', 'Don’t add these', now)}</select></li>`; }).join('')}</ul></section>`);
   const row = ({ text, n }) => { const k = text.toLowerCase(), auto = consoleOf(text), now = job.consoles[k] ?? auto ?? text; return `<li><span><b>${app.esc(text)}</b><span class="soft small">${app.plural(n, 'game')}</span></span><select data-system="${app.esc(k)}" aria-label="Console for ${app.esc(text)}">${CONSOLES.map(c => option(c, c, now)).join('')}${auto === text ? '' : option(text, `Keep “${text.slice(0, 30)}”`, now)}${option('', 'Leave blank', now)}</select></li>`; };
   if (odd.length) out.push(`<section><h3>Consoles</h3><p class="soft small">These aren’t ones Game Log knows. Keep the name, or file them under another.</p><ul class="imp-map">${odd.slice(0, 60).map(row).join('')}</ul></section>`);
   if (easy.some(s => s.text !== consoleOf(s.text))) out.push(`<details><summary>${app.plural(easy.length, 'console')} recognised</summary><ul class="imp-map">${easy.slice(0, 60).map(row).join('')}</ul></details>`);
@@ -68,7 +68,7 @@ function drawWords() {
 const LEFT = () => games().games.filter(g => !g.place);
 function drawSort() {
   const list = LEFT(); if (!list.length) return false; const n = { finished: 0, played: 0, backlog: 0 }; for (const g of list) n[hint(g)]++; const clues = n.finished + n.played, all = games().games.length;
-  page(list.length === all ? 'Where should these go?' : `${app.plural(list.length, 'game')} still need a place`, `<p>${list.length === all ? `Your list doesn’t say whether you’ve finished these ${app.plural(all, 'game')}.` : 'The rest already have one from your list.'} How do you want to sort them?</p>
+  page(list.length === all ? 'Where should these go?' : `${app.plural(list.length, 'game')} still need${list.length === 1 ? 's' : ''} a place`, `<p>${list.length === all ? `Your list doesn’t say whether you’ve finished these ${app.plural(all, 'game')}.` : 'The rest already have one from your list.'} How do you want to sort them?</p>
   ${clues ? `<section class="panel imp-way"><h3>Work it out from my list</h3><p class="soft small">${[n.finished && `${n.finished} finished, from a finish date`, n.played && `${n.played} played, from a start date, hours or rating`, n.backlog && `${n.backlog} to your backlog, with none of those`].filter(Boolean).join('. ')}.</p><button class="primary" data-imp="clues">Do that</button></section>` : ''}
   <section class="panel imp-way"><h3>Go through them one at a time</h3><p class="soft small">See each game and tap where it goes. You can stop and carry on later${list.length > 40 ? ', or send the rest somewhere at any point' : ''}.</p><button data-imp="one">Start with ${app.esc(list[0].title)}</button></section>
   <section class="panel imp-way"><h3>Put them all in one place</h3>${chips('all', ['finished', 'played', 'bounced', 'playing', 'ongoing', 'backlog'].map(k => [k, PLACES[k]]), null)}</section>`); return true;
